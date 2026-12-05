@@ -68,7 +68,7 @@ Once the island is clicked:
 | Key     | Action |
 |---------|--------|
 | Space   | Open or close the island |
-| ↑ ↓     | Choose a notification or plugin |
+| ← → ↑ ↓ | Choose a notification or plugin tile |
 | Enter   | Click the chosen one |
 | Delete  | Dismiss the chosen notification |
 | C       | Clear all notifications |

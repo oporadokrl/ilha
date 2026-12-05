@@ -64,6 +64,14 @@ ApplicationWindow {
         if (rows.length > 0)
             selected = (selected + step + rows.length) % rows.length
     }
+    // Up and down: one notification at a time, or a row of four tiles.
+    function step(direction) {
+        const inTiles = selected >= notes.length && banner === null
+        const next = selected + direction * 4
+        if (inTiles && next >= notes.length && next < rows.length)
+            return direction * 4
+        return direction
+    }
     function activate(row) {
         if (!row)
             return
@@ -121,8 +129,10 @@ ApplicationWindow {
     Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
-    Shortcut { sequence: "Down"; onActivated: win.select(1) }
-    Shortcut { sequence: "Up"; onActivated: win.select(-1) }
+    Shortcut { sequence: "Down"; onActivated: win.select(win.step(1)) }
+    Shortcut { sequence: "Up"; onActivated: win.select(win.step(-1)) }
+    Shortcut { sequence: "Right"; onActivated: win.select(win.rightToLeft ? -1 : 1) }
+    Shortcut { sequence: "Left"; onActivated: win.select(win.rightToLeft ? 1 : -1) }
     Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
     Shortcut { sequences: ["Delete", "Backspace"]; onActivated: win.dismissSelected() }
     Shortcut { sequence: "C"; onActivated: notifications.dismissAll() }
@@ -288,17 +298,122 @@ ApplicationWindow {
                     width: list.width
                     spacing: 2
 
+                    // The notifications, as cards: they are there to be read.
                     Repeater {
-                        model: win.rows
+                        model: win.rows.filter(row => row.kind === "note")
                         delegate: Loader {
                             id: row
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            sourceComponent: modelData.kind === "note" ? noteRow : pluginRow
+                            sourceComponent: noteRow
                             Binding { target: row.item; property: "data_"; value: row.modelData.data; when: row.item !== null }
                             Binding { target: row.item; property: "index_"; value: row.index; when: row.item !== null }
                         }
+                    }
+
+                    // The plugins, as tiles: an icon, a short value, a meter.
+                    GridLayout {
+                        id: tiles
+                        objectName: "tiles"
+                        visible: win.banner === null && win.items.length > 0
+                        Layout.fillWidth: true
+                        Layout.topMargin: win.notes.length > 0 ? 6 : 0
+                        columns: 4
+                        rowSpacing: 6
+                        columnSpacing: 6
+
+                        Repeater {
+                            model: win.banner === null ? win.items : []
+                            delegate: Rectangle {
+                                id: tile
+                                required property var modelData
+                                required property int index
+                                readonly property int rowIndex: win.notes.length + index
+                                readonly property bool chosen: rowIndex === win.selected
+                                objectName: "tile"
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: 84
+                                radius: Math.min(6, theme.radius)
+                                color: chosen ? theme.colors.selection : Qt.alpha(theme.colors.selection, 0.35)
+                                border.width: modelData.urgent || modelData.error !== "" ? 1 : 0
+                                border.color: win.tint(modelData)
+
+                                HoverHandler { onHoveredChanged: if (hovered) win.selected = tile.rowIndex }
+                                TapHandler {
+                                    onTapped: {
+                                        win.selected = tile.rowIndex
+                                        backend.activate(tile.modelData.id)
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    anchors.bottomMargin: 9
+                                    spacing: 2
+                                    Label {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        textFormat: Text.PlainText
+                                        text: win.glyph(tile.modelData) || "•"
+                                        color: win.tint(tile.modelData)
+                                        font.pixelSize: 22
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                        text: win.headline(tile.modelData)
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+
+                                // Its meter, along the bottom of the tile.
+                                Rectangle {
+                                    visible: (tile.modelData.progress ?? -1) >= 0
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 5
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: parent.width - 16
+                                    height: 2
+                                    radius: 1
+                                    color: Qt.alpha(theme.foreground, 0.15)
+                                    Rectangle {
+                                        x: win.rightToLeft ? parent.width - width : 0
+                                        width: parent.width * Math.max(0, Math.min(1, tile.modelData.progress ?? 0))
+                                        height: parent.height
+                                        radius: 1
+                                        color: win.tint(tile.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // What the chosen tile says in full.
+                    Label {
+                        objectName: "tileDetail"
+                        readonly property var chosen: {
+                            const row = win.rows[win.selected]
+                            return row && row.kind === "plugin" ? row.data : null
+                        }
+                        visible: tiles.visible
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        Layout.topMargin: 2
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: chosen === null ? " "
+                            : win.headline(chosen) + "  ·  " + (chosen.error !== "" ? chosen.errorDetail : (chosen.detail || chosen.name))
+                        color: theme.foreground
+                        opacity: chosen === null ? 0 : 0.7
+                        font.pixelSize: 12
                     }
 
                     // Nothing at all: where plugins go.
@@ -479,88 +594,6 @@ ApplicationWindow {
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    // A plugin: its icon, its status, and what it adds or which one it is.
-    Component {
-        id: pluginRow
-
-        Rectangle {
-            id: row
-            property var data_: ({})
-            property int index_: 0
-            implicitHeight: 58
-            radius: Math.min(4, theme.radius)
-            color: index_ === win.selected ? theme.colors.selection : "transparent"
-
-            HoverHandler { onHoveredChanged: if (hovered) win.selected = row.index_ }
-            TapHandler {
-                onTapped: {
-                    win.selected = row.index_
-                    backend.activate(row.data_.id)
-                }
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 12
-
-                Label {
-                    Layout.preferredWidth: 32
-                    horizontalAlignment: Text.AlignHCenter
-                    textFormat: Text.PlainText
-                    text: row.data_.id !== undefined ? (win.glyph(row.data_) || "•") : ""
-                    color: row.data_.id !== undefined ? win.tint(row.data_) : theme.accent
-                    font.pixelSize: 17
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Label {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: row.data_.id !== undefined ? win.headline(row.data_) : ""
-                        font.pixelSize: 14
-                        font.bold: true
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        // What it adds, or else which plugin this is.
-                        text: row.data_.id === undefined ? ""
-                            : row.data_.error !== "" ? row.data_.errorDetail
-                            : (row.data_.detail || row.data_.name)
-                        color: theme.foreground
-                        opacity: 0.6
-                        font.pixelSize: 12
-                    }
-                }
-            }
-
-            Rectangle {
-                visible: (row.data_.progress ?? -1) >= 0
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 5
-                // Under the text, which mirrors; an explicit x doesn't.
-                x: win.rightToLeft ? 10 : 54
-                width: parent.width - 64
-                height: 2
-                radius: 1
-                color: theme.colors.selection
-                Rectangle {
-                    // A bar fills from the start of the line, also right to left.
-                    x: win.rightToLeft ? parent.width - width : 0
-                    width: parent.width * Math.max(0, row.data_.progress ?? 0)
-                    height: parent.height
-                    radius: 1
-                    color: row.data_.id !== undefined ? win.tint(row.data_) : theme.accent
                 }
             }
         }
