@@ -241,19 +241,34 @@ ApplicationWindow {
                 ? Math.min(win.height, content.implicitHeight + 20)
                 : win.splashing ? 100 : compactHeight
 
-            width: targetWidth
-            height: targetHeight
+            // The spring moves these; the island never looks smaller than the
+            // capsule, so a spring settling on it can't dip under it.
+            property real springWidth: targetWidth
+            property real springHeight: targetHeight
+            width: Math.max(springWidth, compactWidth)
+            height: Math.max(springHeight, compactHeight)
             // A capsule while small; open, its corners follow the windows'.
-            radius: win.expanded ? theme.radius : height / 2
+            // Its corners follow its height while it moves, so it morphs
+            // between a capsule and a rounded panel instead of jumping. Open,
+            // it keeps the windows' rounding, but never less than a panel's
+            // that grew out of a capsule should have.
+            property real corner: win.expanded ? Math.max(theme.radius, 16) : 400
+            // Quick to round off as it opens, so it is never an oval for long;
+            // slower to become a capsule again as it closes.
+            Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 320; easing.type: Easing.OutCubic } }
+            radius: Math.min(height / 2, corner)
             color: theme.background
             border.width: 1
             border.color: win.featured.urgent || (win.featured.error || "") !== ""
                 || (win.banner !== null && win.banner.critical) ? theme.colors.red : theme.colors.selection
             clip: true
 
-            Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-            Behavior on radius { NumberAnimation { duration: 200 } }
+            // A spring, as a phone's island moves: growing, quick and a touch
+            // past where it is going before it settles; shrinking, held back
+            // so it never dips under the capsule's size and bounces back.
+            readonly property real springDamping: win.expanded || win.splashing ? 0.3 : 0.5
+            Behavior on springWidth { SpringAnimation { spring: 4.5; damping: island.springDamping; epsilon: 0.25 } }
+            Behavior on springHeight { SpringAnimation { spring: 4.5; damping: island.springDamping; epsilon: 0.25 } }
 
             HoverHandler { id: hover }
             TapHandler {
@@ -271,8 +286,10 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 spacing: 8
                 opacity: win.expanded || win.splashing ? 0 : 1
+                scale: win.expanded || win.splashing ? 0.85 : 1
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
                 Rectangle {
                     objectName: "noteDot"
@@ -350,8 +367,10 @@ ApplicationWindow {
                 anchors.rightMargin: 34
                 spacing: 20
                 opacity: win.splashing ? 1 : 0
+                scale: win.splashing ? 1 : 0.9
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
 
                 Label {
                     id: splashGlyph
@@ -410,11 +429,26 @@ ApplicationWindow {
             Flickable {
                 id: list
                 objectName: "list"
-                anchors.fill: parent
-                anchors.margins: 10
+                // Its open width, whatever the island's width on the way: the
+                // tiles never squeeze as it shrinks, the edge just clips them.
+                anchors.top: parent.top
+                anchors.topMargin: 10
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(440, island.compactWidth) - 20
+                height: Math.max(0, parent.height - 20)
                 opacity: win.expanded ? 1 : 0
+                scale: win.expanded ? 1 : 0.94
+                transformOrigin: Item.Top
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 180 } }
+                // In: a beat after the island starts to grow, so it doesn't
+                // spill past the edge. Out: at once, before it shrinks.
+                Behavior on opacity {
+                    SequentialAnimation {
+                        PauseAnimation { duration: win.expanded ? 90 : 0 }
+                        NumberAnimation { duration: win.expanded ? 260 : 45; easing.type: Easing.OutCubic }
+                    }
+                }
+                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
                 contentHeight: content.implicitHeight
                 interactive: contentHeight > height
                 clip: true
