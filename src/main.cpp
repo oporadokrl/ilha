@@ -1,0 +1,187 @@
+// ilha — a dynamic island for the Omarchy desktop: a capsule at the top of
+// the screen showing the status of the plugins added to it.
+
+#include <QGuiApplication>
+#include <QIcon>
+#include <QLocalSocket>
+#include <QKeySequence>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSocketNotifier>
+#include <QTimer>
+#include <QUrl>
+
+#include "backend.h"
+#include "surface.h"
+#include "theme.h"
+#include "translator.h"
+
+#include <csignal>
+#include <sys/socket.h>
+#include <unistd.h>
+
+namespace {
+
+const char *usage = R"(Usage: ilha [command]
+
+  ilha                    Show the island, or open the running one
+  ilha push <id> [json]   Show a status from outside a plugin; without json, clear it
+  ilha --help             Show this help
+  ilha --version          Show the version
+
+Plugins are executables in ~/.config/ilha/plugins. Each prints a line of JSON
+whenever its status changes: {"text": "...", "icon": "...", "detail": "...",
+"progress": 0.5, "urgent": true, "priority": 1, "timeout": 2, "flash": true}.
+)";
+
+// Hands a line to the running island. False when there is none.
+bool tell(const QByteArray &line) {
+    QLocalSocket socket;
+    socket.connectToServer(Backend::defaultSocketPath());
+    if (!socket.waitForConnected(500))
+        return false;
+    socket.write(line + "\n");
+    return socket.waitForBytesWritten(1000);
+}
+
+// A signal only writes a byte here; the event loop reads it and quits.
+int signalPipe[2];
+
+void onSignal(int) {
+    const char byte = 1;
+    [[maybe_unused]] auto written = ::write(signalPipe[0], &byte, 1);
+}
+
+// Logging out or `kill` ends the island through the event loop, so the
+// plugins and everything they started are stopped with it, not left behind.
+void quitOnSignals(QCoreApplication &app) {
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) != 0)
+        return;
+    auto *notifier = new QSocketNotifier(signalPipe[1], QSocketNotifier::Read, &app);
+    QObject::connect(notifier, &QSocketNotifier::activated, &app, [] {
+        char byte;
+        [[maybe_unused]] auto read = ::read(signalPipe[1], &byte, 1);
+        QCoreApplication::quit();
+    });
+    struct sigaction action = {};
+    action.sa_handler = onSignal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    for (int signal : {SIGTERM, SIGINT, SIGHUP})
+        sigaction(signal, &action, nullptr);
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+    const QString command = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+    if (command == "--help" || command == "-h") {
+        fputs(usage, stdout);
+        return 0;
+    }
+    if (command == "--version") {
+        puts("ilha 0.1.0");
+        return 0;
+    }
+    if (command == "push") {
+        // No window, so no display needed: scripts and agents call this.
+        QCoreApplication core(argc, argv);
+        if (argc < 3 || argc > 4 || QByteArray(argv[2]).isEmpty() || QByteArray(argv[2]).contains(' ')) {
+            fputs("usage: ilha push <id> [json]\n", stderr);
+            return 1;
+        }
+        QByteArray json = argc == 4 ? QByteArray(argv[3]).replace('\n', ' ') : QByteArray();
+        if (!tell("push " + QByteArray(argv[2]) + " " + json)) {
+            fputs("ilha: the island isn't running\n", stderr);
+            return 1;
+        }
+        return 0;
+    }
+    if (!command.isEmpty()) {
+        fprintf(stderr, "ilha: unknown command \"%s\"\n%s", argv[1], usage);
+        return 1;
+    }
+
+    QQuickWindow::setDefaultAlphaBuffer(true);
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("ilha");
+    app.setApplicationVersion("0.1.0");
+
+    // Matches the window to ilha.desktop, so the compositor (Wayland app_id)
+    // and the launcher pick up the installed icon. The compiled-in copy covers
+    // a run from build/, and needs qt6-svg's icon engine.
+    app.setDesktopFileName("ilha");
+    app.setWindowIcon(QIcon::fromTheme("ilha", QIcon(":/ilha.svg")));
+
+    QQuickStyle::setStyle("Material");
+
+    // Installed before anything is translated, and every qsTr() binding is
+    // re-evaluated when the Omarchy language changes.
+    Translator translator;
+    app.installTranslator(&translator);
+
+    // One island: launching it again opens the running one.
+    const bool looking = qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
+    if (!looking && tell("show"))
+        return 0;
+
+    Theme theme;
+    Backend backend(qEnvironmentVariable("ILHA_PLUGINS"));
+    if (!looking && !backend.listen(Backend::defaultSocketPath()))
+        qWarning("ilha: can't listen on %s; `ilha push` won't reach this island",
+                 qPrintable(Backend::defaultSocketPath()));
+    Surface surface;
+    quitOnSignals(app);
+
+    QQmlApplicationEngine engine;
+    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    engine.rootContext()->setContextProperty("translator", &translator);
+    engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("surface", &surface);
+    engine.load(QUrl("qrc:/Main.qml"));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    // Main.qml leaves the window hidden, since it becomes a layer surface
+    // only before it is first shown.
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        Surface::attach(window);
+        window->show();
+        QObject::connect(&backend, &Backend::showRequested, window, [window] {
+            QMetaObject::invokeMethod(window, "expand");
+        });
+    }
+
+    // `omarchy agent look app` runs the app offscreen with these set, to see
+    // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
+    // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
+    // save it once it has settled, and quit.
+    if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
+        const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
+            window->resize(size[0].toInt(), size[1].toInt());
+        const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+        for (int i = 0; i < keys.size(); ++i) {
+            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
+                for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
+                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
+                        && shortcut->property("enabled").toBool()
+                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                        QMetaObject::invokeMethod(shortcut, "activated");
+                        break;
+                    }
+                }
+            });
+        }
+        const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
+            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
+                window->grabWindow().save(shot);
+            QCoreApplication::quit();
+        });
+    }
+
+    return app.exec();
+}

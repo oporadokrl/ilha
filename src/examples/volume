@@ -1,0 +1,27 @@
+#!/bin/bash
+# The volume, for two seconds, whenever it changes. Click it to mute.
+# Waits on PipeWire's events through `pactl subscribe`; it never polls.
+command -v wpctl >/dev/null || { echo "volume: wpctl isn't installed" >&2; exit 1; }
+command -v pactl >/dev/null || { echo "volume: pactl isn't installed" >&2; exit 1; }
+
+current() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
+
+# Clicks arrive on stdin.
+while read -r line; do
+  [[ $line == click ]] && wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+done &
+
+last=$(current)
+pactl subscribe | while read -r event; do
+  [[ $event == *" on sink "* || $event == *" on server "* ]] || continue
+  now=$(current)
+  [[ $now == "$last" ]] && continue
+  last=$now
+  level=$(awk '{ printf "%d", $2 * 100 + 0.5 }' <<<"$now")
+  progress=$(awk '{ v = $2; if (v > 1) v = 1; print v }' <<<"$now")
+  if [[ $now == *MUTED* ]]; then
+    printf '{"icon": "", "text": "%s%%", "progress": %s, "color": "red", "timeout": 2, "priority": 5}\n' "$level" "$progress"
+  else
+    printf '{"icon": "", "text": "%s%%", "progress": %s, "timeout": 2, "priority": 5}\n' "$level" "$progress"
+  fi
+done

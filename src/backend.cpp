@@ -1,0 +1,397 @@
+#include "backend.h"
+
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
+#include <QStandardPaths>
+#include <QUrl>
+
+#include <algorithm>
+#include <csignal>
+#include <sys/prctl.h>
+#include <unistd.h>
+
+namespace {
+
+// A flash without a length keeps the plugin in front this long.
+constexpr int defaultFlashMs = 3000;
+
+// The longest stderr kept from a plugin, for the line that says why it stopped.
+constexpr int errorBytes = 4096;
+
+QString lastLine(const QByteArray &text) {
+    const QList<QByteArray> lines = text.trimmed().split('\n');
+    return lines.isEmpty() ? QString() : QString::fromUtf8(lines.last()).trimmed();
+}
+
+} // namespace
+
+Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *parent)
+    : QObject(parent),
+      m_directory(pluginDirectory.isEmpty()
+                      ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/ilha/plugins"
+                      : pluginDirectory) {
+    if (seedExamples && !QFileInfo::exists(m_directory))
+        seed();
+    QDir().mkpath(m_directory);
+
+    // A save often arrives as several changes (write, rename, chmod), so the
+    // folder is read again once they have settled.
+    m_rescan.setSingleShot(true);
+    m_rescan.setInterval(150);
+    connect(&m_rescan, &QTimer::timeout, this, &Backend::scan);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_rescan, qOverload<>(&QTimer::start));
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_rescan, qOverload<>(&QTimer::start));
+    m_watcher.addPath(m_directory);
+
+    connect(&m_server, &QLocalServer::newConnection, this, [this] {
+        while (QLocalSocket *client = m_server.nextPendingConnection()) {
+            connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+            connect(client, &QLocalSocket::readyRead, this, [this, client] {
+                while (client->canReadLine()) {
+                    const QByteArray line = client->readLine().trimmed();
+                    if (line == "show") {
+                        emit showRequested();
+                    } else if (line.startsWith("push ")) {
+                        const QByteArray rest = line.mid(5);
+                        const qsizetype space = rest.indexOf(' ');
+                        const QString id = QString::fromUtf8(space < 0 ? rest : rest.left(space));
+                        if (!id.isEmpty())
+                            push(id, space < 0 ? QByteArray() : rest.mid(space + 1));
+                    }
+                }
+            });
+        }
+    });
+
+    scan();
+}
+
+Backend::~Backend() {
+    for (Plugin &plugin : m_plugins)
+        stop(plugin);
+}
+
+QString Backend::defaultSocketPath() {
+    QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (runtime.isEmpty())
+        runtime = QDir::tempPath();
+    return runtime + "/ilha.sock";
+}
+
+bool Backend::listen(const QString &socketPath) {
+    // Only reached once nobody answered on the socket, so a file left there
+    // belongs to an island that is gone.
+    QLocalServer::removeServer(socketPath);
+    m_server.setSocketOptions(QLocalServer::UserAccessOption);
+    return m_server.listen(socketPath);
+}
+
+void Backend::seed() {
+    QDir().mkpath(m_directory);
+    const QDir examples(":/examples");
+    for (const QString &name : examples.entryList(QDir::Files)) {
+        const QString target = m_directory + "/" + name;
+        if (QFile::copy(examples.filePath(name), target))
+            QFile::setPermissions(target, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner | QFile::ReadGroup
+                                              | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther);
+    }
+}
+
+void Backend::scan() {
+    // A folder deleted and made again needs watching again.
+    if (!m_watcher.directories().contains(m_directory))
+        m_watcher.addPath(m_directory);
+
+    QSet<QString> present;
+    const QFileInfoList entries =
+        QDir(m_directory).entryInfoList(QDir::Files | QDir::Executable | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QFileInfo &info : entries) {
+        // Editors leave backups beside the file they save.
+        if (info.fileName().endsWith('~'))
+            continue;
+        const QString id = info.fileName();
+        present << id;
+        if (!m_watcher.files().contains(info.filePath()))
+            m_watcher.addPath(info.filePath());
+
+        auto existing = m_plugins.find(id);
+        if (existing != m_plugins.end() && existing->path == info.filePath()
+            && existing->modified == info.lastModified())
+            continue;
+        if (existing == m_plugins.end()) {
+            existing = m_plugins.insert(id, Plugin());
+            existing->id = id;
+        } else {
+            // Edited: it starts again from nothing.
+            stop(*existing);
+            existing->state.clear();
+            existing->error.clear();
+        }
+        existing->path = info.filePath();
+        existing->modified = info.lastModified();
+        start(*existing);
+    }
+
+    const QStringList ids = m_plugins.keys();
+    for (const QString &id : ids)
+        if (!m_plugins[id].path.isEmpty() && !present.contains(id))
+            remove(id);
+    emit itemsChanged();
+}
+
+void Backend::start(Plugin &plugin) {
+    plugin.buffer.clear();
+    plugin.errors.clear();
+    auto *process = new QProcess(this);
+    plugin.process = process;
+    process->setWorkingDirectory(m_directory);
+    // Its own process group, so stopping it stops what it started too (a
+    // `pactl subscribe` in a pipe), and it goes when the island dies.
+    process->setChildProcessModifier([] {
+        setpgid(0, 0);
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+    });
+
+    const QString id = plugin.id;
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, id] { readOutput(id); });
+    connect(process, &QProcess::readyReadStandardError, this, [this, id, process] {
+        auto it = m_plugins.find(id);
+        if (it == m_plugins.end() || it->process != process)
+            return;
+        it->errors += process->readAllStandardError();
+        if (it->errors.size() > errorBytes)
+            it->errors = it->errors.right(errorBytes);
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, id, process](QProcess::ProcessError error) {
+        auto it = m_plugins.find(id);
+        if (error != QProcess::FailedToStart || it == m_plugins.end() || it->process != process)
+            return;
+        it->error = "start";
+        it->errors = process->errorString().toUtf8();
+        emit itemsChanged();
+    });
+    connect(process, &QProcess::finished, this, [this, id, process](int code, QProcess::ExitStatus status) {
+        auto it = m_plugins.find(id);
+        if (it == m_plugins.end() || it->process != process)
+            return;
+        readOutput(id);
+        it->errors += process->readAllStandardError();
+        // A plugin that finishes cleanly keeps what it last said; one that
+        // fails says so in the island rather than vanishing.
+        if (status == QProcess::CrashExit || code != 0) {
+            it->error = "exited";
+            if (it->errors.trimmed().isEmpty())
+                it->errors = QByteArray::number(code);
+        }
+        process->deleteLater();
+        emit itemsChanged();
+    });
+    process->start(plugin.path, {});
+}
+
+void Backend::stop(Plugin &plugin) {
+    if (plugin.process) {
+        QProcess *process = plugin.process;
+        plugin.process = nullptr;
+        process->disconnect(this);
+        if (process->state() != QProcess::NotRunning) {
+            ::kill(-pid_t(process->processId()), SIGTERM);
+            process->kill();
+        }
+        process->deleteLater();
+    }
+    delete plugin.timeout;
+    plugin.timeout = nullptr;
+    delete plugin.flash;
+    plugin.flash = nullptr;
+}
+
+void Backend::remove(const QString &id) {
+    auto it = m_plugins.find(id);
+    if (it == m_plugins.end())
+        return;
+    stop(*it);
+    m_plugins.erase(it);
+}
+
+void Backend::readOutput(const QString &id) {
+    auto it = m_plugins.find(id);
+    if (it == m_plugins.end() || !it->process)
+        return;
+    it->buffer += it->process->readAllStandardOutput();
+    qsizetype newline;
+    bool changed = false;
+    while ((newline = it->buffer.indexOf('\n')) >= 0) {
+        const QByteArray line = it->buffer.left(newline);
+        it->buffer.remove(0, newline + 1);
+        apply(*it, line);
+        changed = true;
+    }
+    if (changed)
+        emit itemsChanged();
+}
+
+void Backend::push(const QString &id, const QByteArray &line) {
+    auto it = m_plugins.find(id);
+    if (it == m_plugins.end()) {
+        it = m_plugins.insert(id, Plugin());
+        it->id = id;
+    }
+    apply(*it, line);
+    // A pushed status with nothing left to show is forgotten.
+    if (it->path.isEmpty() && !visible(*it))
+        remove(id);
+    emit itemsChanged();
+}
+
+void Backend::apply(Plugin &plugin, const QByteArray &line) {
+    const QByteArray trimmed = line.trimmed();
+    QVariantMap state;
+    if (trimmed.startsWith('{')) {
+        QJsonParseError error;
+        const QJsonDocument document = QJsonDocument::fromJson(trimmed, &error);
+        if (error.error == QJsonParseError::NoError && document.isObject())
+            state = document.object().toVariantMap();
+        else
+            state["text"] = QString::fromUtf8(trimmed);
+    } else if (!trimmed.isEmpty()) {
+        state["text"] = QString::fromUtf8(trimmed);
+    }
+    plugin.state = state;
+    plugin.error.clear();
+
+    delete plugin.timeout;
+    plugin.timeout = nullptr;
+    delete plugin.flash;
+    plugin.flash = nullptr;
+
+    const QString id = plugin.id;
+    if (const double seconds = state.value("timeout").toDouble(); seconds > 0 && visible(plugin)) {
+        // Gone after a while, as a volume change is; until then it is in front.
+        plugin.order = ++m_counter;
+        plugin.timeout = new QTimer(this);
+        plugin.timeout->setSingleShot(true);
+        connect(plugin.timeout, &QTimer::timeout, this, [this, id] {
+            auto it = m_plugins.find(id);
+            if (it == m_plugins.end())
+                return;
+            it->state.clear();
+            it->timeout->deleteLater();
+            it->timeout = nullptr;
+            if (it->path.isEmpty())
+                remove(id);
+            emit itemsChanged();
+        });
+        plugin.timeout->start(int(seconds * 1000));
+    }
+    const QVariant flash = state.value("flash");
+    if (flash.isValid() && flash.toBool() && visible(plugin)) {
+        // In front for a while, then back in its place.
+        plugin.order = ++m_counter;
+        plugin.flash = new QTimer(this);
+        plugin.flash->setSingleShot(true);
+        connect(plugin.flash, &QTimer::timeout, this, [this, id] {
+            auto it = m_plugins.find(id);
+            if (it == m_plugins.end() || !it->flash)
+                return;
+            it->flash->deleteLater();
+            it->flash = nullptr;
+            emit itemsChanged();
+        });
+        const double seconds = flash.typeId() == QMetaType::Bool ? 0 : flash.toDouble();
+        plugin.flash->start(seconds > 0 ? int(seconds * 1000) : defaultFlashMs);
+    }
+}
+
+bool Backend::visible(const Plugin &plugin) const {
+    return !plugin.error.isEmpty() || !plugin.state.value("text").toString().isEmpty();
+}
+
+QVariantMap Backend::describe(const Plugin &plugin) const {
+    QVariantMap item;
+    item["id"] = plugin.id;
+    // "battery.sh" shows as "battery".
+    const qsizetype dot = plugin.id.lastIndexOf('.');
+    item["name"] = dot > 0 ? plugin.id.left(dot) : plugin.id;
+    item["text"] = plugin.state.value("text").toString();
+    item["icon"] = plugin.state.value("icon").toString();
+    item["detail"] = plugin.state.value("detail").toString();
+    item["color"] = plugin.state.value("color").toString();
+    item["urgent"] = plugin.state.value("urgent").toBool();
+    item["priority"] = plugin.state.value("priority").toInt();
+    const QVariant progress = plugin.state.value("progress");
+    item["progress"] = progress.isValid() ? std::clamp(progress.toDouble(), 0.0, 1.0) : -1.0;
+    item["error"] = plugin.error;
+    item["errorDetail"] = plugin.error.isEmpty() ? QString() : lastLine(plugin.errors);
+    item["clickable"] = plugin.process && plugin.process->state() == QProcess::Running;
+    return item;
+}
+
+QVariantList Backend::items() const {
+    QList<const Plugin *> shown;
+    for (const Plugin &plugin : m_plugins)
+        if (visible(plugin))
+            shown << &plugin;
+    // What matters most first, and otherwise a steady order, so rows don't
+    // move under the pointer when a plugin flashes.
+    std::sort(shown.begin(), shown.end(), [](const Plugin *a, const Plugin *b) {
+        const bool aUrgent = a->state.value("urgent").toBool() || !a->error.isEmpty();
+        const bool bUrgent = b->state.value("urgent").toBool() || !b->error.isEmpty();
+        if (aUrgent != bUrgent)
+            return aUrgent;
+        const int aPriority = a->state.value("priority").toInt(), bPriority = b->state.value("priority").toInt();
+        if (aPriority != bPriority)
+            return aPriority > bPriority;
+        return a->id < b->id;
+    });
+    QVariantList list;
+    for (const Plugin *plugin : shown)
+        list << describe(*plugin);
+    return list;
+}
+
+QVariantMap Backend::featured() const {
+    // Urgent first, then whatever just asked to be seen (a flash, a status
+    // with a timeout), the latest of those first, then by priority.
+    const Plugin *best = nullptr;
+    auto rank = [](const Plugin *p) {
+        const bool urgent = p->state.value("urgent").toBool() || !p->error.isEmpty();
+        const bool fresh = p->flash || p->timeout;
+        return std::make_tuple(urgent, fresh, fresh ? p->order : 0, p->state.value("priority").toInt());
+    };
+    for (const Plugin &plugin : m_plugins) {
+        if (!visible(plugin))
+            continue;
+        if (!best || rank(&plugin) > rank(best) || (rank(&plugin) == rank(best) && plugin.id < best->id))
+            best = &plugin;
+    }
+    return best ? describe(*best) : QVariantMap();
+}
+
+void Backend::activate(const QString &id) {
+    auto it = m_plugins.find(id);
+    if (it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    it->process->write("click\n");
+}
+
+void Backend::reload() {
+    for (Plugin &plugin : m_plugins) {
+        if (plugin.path.isEmpty())
+            continue;
+        stop(plugin);
+        plugin.state.clear();
+        plugin.error.clear();
+        plugin.modified = {};
+    }
+    scan();
+}
+
+void Backend::openPluginDirectory() const {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(m_directory));
+}

@@ -1,0 +1,14 @@
+{
+  "%1 couldn't start": "%1 não pôde iniciar",
+  "%1 stopped": "%1 parou",
+  "Add an executable to %1. Press O to open the folder.": "Adicione um executável em %1. Pressione O para abrir a pasta.",
+  "Choose a plugin": "Escolher um plugin",
+  "Click the chosen plugin": "Clicar no plugin escolhido",
+  "Close the island": "Fechar a ilha",
+  "No plugins yet": "Nenhum plugin ainda",
+  "Open or close the island": "Abrir ou fechar a ilha",
+  "Open the plugins folder": "Abrir a pasta de plugins",
+  "Quit": "Sair",
+  "Restart the plugins": "Reiniciar os plugins",
+  "Show or hide the shortcuts": "Mostrar ou ocultar os atalhos"
+}

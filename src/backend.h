@@ -1,0 +1,90 @@
+#pragma once
+
+#include <QDateTime>
+#include <QFileSystemWatcher>
+#include <QHash>
+#include <QLocalServer>
+#include <QObject>
+#include <QPointer>
+#include <QProcess>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+// Runs the plugins and keeps what each one last said.
+//
+// A plugin is any executable in the plugins folder. It runs for as long as
+// the island does, and prints one line on stdout whenever its status changes:
+// a JSON object (text, icon, detail, progress, urgent, priority, color,
+// timeout, flash), or plain text. An empty line or an empty text hides it.
+// Clicking it writes "click" to its stdin. Nothing here polls: plugins wait
+// on their own events, and the folder is watched for plugins coming and going.
+//
+// Other programs push a one-off status through the local socket
+// (`ilha push <id> <json>`), which takes the same JSON.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
+    Q_PROPERTY(QVariantMap featured READ featured NOTIFY itemsChanged)
+    Q_PROPERTY(QString pluginDirectory READ pluginDirectory CONSTANT)
+
+public:
+    // An empty directory means ~/.config/ilha/plugins. When the folder doesn't
+    // exist yet and seedExamples is set, it starts with the bundled examples.
+    explicit Backend(const QString &pluginDirectory = {}, bool seedExamples = true, QObject *parent = nullptr);
+    ~Backend() override;
+
+    QVariantList items() const;
+    QVariantMap featured() const;
+    QString pluginDirectory() const { return m_directory; }
+
+    // Clicking a plugin: "click" on its stdin.
+    Q_INVOKABLE void activate(const QString &id);
+    // Restarts every plugin, as after editing one.
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE void openPluginDirectory() const;
+
+    // A status from outside, through the socket or a test.
+    void push(const QString &id, const QByteArray &line);
+    // Answers `ilha push` and a second launch on this socket.
+    bool listen(const QString &socketPath);
+
+    static QString defaultSocketPath();
+
+signals:
+    void itemsChanged();
+    // A second launch asks the running island to open.
+    void showRequested();
+
+private:
+    struct Plugin {
+        QString id;
+        QString path; // empty for a pushed status
+        QDateTime modified;
+        QPointer<QProcess> process;
+        QByteArray buffer;
+        QByteArray errors;
+        QVariantMap state;
+        QString error; // "", "exited" or "start"
+        QTimer *timeout = nullptr;
+        QTimer *flash = nullptr;
+        qint64 order = 0; // when it last asked to be seen, for ties
+    };
+
+    void scan();
+    void start(Plugin &plugin);
+    void stop(Plugin &plugin);
+    void remove(const QString &id);
+    void apply(Plugin &plugin, const QByteArray &line);
+    void readOutput(const QString &id);
+    void seed();
+    QVariantMap describe(const Plugin &plugin) const;
+    bool visible(const Plugin &plugin) const;
+
+    QString m_directory;
+    QHash<QString, Plugin> m_plugins;
+    QFileSystemWatcher m_watcher;
+    QTimer m_rescan;
+    QLocalServer m_server;
+    qint64 m_counter = 0;
+};

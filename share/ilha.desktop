@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Ilha
+Name[pt]=Ilha
+Name[da]=Ilha
+Comment=A dynamic island showing the status of your plugins
+Comment[pt]=Uma ilha dinâmica com o status dos seus plugins
+Comment[pt_BR]=Uma ilha dinâmica com o status dos seus plugins
+Comment[da]=En dynamisk ø med status fra dine plugins
+Exec=ilha
+Icon=ilha
+Terminal=false
+Categories=Utility;
+StartupWMClass=ilha

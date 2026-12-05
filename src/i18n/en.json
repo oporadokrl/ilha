@@ -1,0 +1,14 @@
+{
+  "%1 couldn't start": "%1 couldn't start",
+  "%1 stopped": "%1 stopped",
+  "Add an executable to %1. Press O to open the folder.": "Add an executable to %1. Press O to open the folder.",
+  "Choose a plugin": "Choose a plugin",
+  "Click the chosen plugin": "Click the chosen plugin",
+  "Close the island": "Close the island",
+  "No plugins yet": "No plugins yet",
+  "Open or close the island": "Open or close the island",
+  "Open the plugins folder": "Open the plugins folder",
+  "Quit": "Quit",
+  "Restart the plugins": "Restart the plugins",
+  "Show or hide the shortcuts": "Show or hide the shortcuts"
+}

@@ -1,0 +1,35 @@
+#!/bin/bash
+# The battery: always in the list, in front for a moment when the charger
+# goes in or out, and urgent when it is nearly empty.
+# Waits on UPower's events through `upower --monitor`; it never polls.
+command -v upower >/dev/null || { echo "battery: upower isn't installed" >&2; exit 1; }
+device=$(upower -e | grep -m1 battery_) || exit 0 # No battery, nothing to say.
+
+last="" laststate=""
+report() {
+  local info percent state time icon urgent=false flash=false
+  info=$(upower -i "$device")
+  percent=$(awk '/percentage:/ { gsub("%", "", $2); printf "%d", $2 }' <<<"$info")
+  state=$(awk '/state:/ { print $2 }' <<<"$info")
+  time=$(awk -F': *' '/time to (empty|full):/ { print $2 }' <<<"$info")
+  if [[ $state == charging || $state == fully-charged ]]; then
+    icon=$''
+  elif ((percent > 85)); then icon=$''
+  elif ((percent > 60)); then icon=$''
+  elif ((percent > 35)); then icon=$''
+  elif ((percent > 10)); then icon=$''
+  else icon=$''
+  fi
+  [[ $state == discharging ]] && ((percent <= 10)) && urgent=true
+  [[ -n $laststate && $state != "$laststate" ]] && flash=true
+  laststate=$state
+  local line
+  line=$(printf '{"icon": "%s", "text": "%s%%", "detail": "%s", "progress": %s, "urgent": %s, "flash": %s, "priority": -5}' \
+    "$icon" "$percent" "$time" "$(awk -v p="$percent" 'BEGIN { print p / 100 }')" "$urgent" "$flash")
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+report
+upower --monitor | while read -r _; do report; done

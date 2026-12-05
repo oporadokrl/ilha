@@ -1,0 +1,14 @@
+{
+  "%1 couldn't start": "%1 kunne ikke starte",
+  "%1 stopped": "%1 stoppede",
+  "Add an executable to %1. Press O to open the folder.": "Læg et program i %1. Tryk O for at åbne mappen.",
+  "Choose a plugin": "Vælg et plugin",
+  "Click the chosen plugin": "Klik på det valgte plugin",
+  "Close the island": "Luk øen",
+  "No plugins yet": "Ingen plugins endnu",
+  "Open or close the island": "Åbn eller luk øen",
+  "Open the plugins folder": "Åbn plugin-mappen",
+  "Quit": "Afslut",
+  "Restart the plugins": "Genstart plugins",
+  "Show or hide the shortcuts": "Vis eller skjul genvejene"
+}
