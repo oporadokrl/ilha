@@ -9,6 +9,9 @@ class Settings : public QObject {
     Q_OBJECT
     // The battery's icon beside the time in the closed island.
     Q_PROPERTY(bool compactBattery READ compactBattery WRITE setCompactBattery NOTIFY changed)
+    // How long an alert (a coding agent near its limit) stays beside the
+    // time before it goes back to its tile. Plugins read it from the file.
+    Q_PROPERTY(int alertSeconds READ alertSeconds WRITE setAlertSeconds NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -16,6 +19,8 @@ public:
 
     bool compactBattery() const { return m_compactBattery; }
     void setCompactBattery(bool on);
+    int alertSeconds() const { return m_alertSeconds; }
+    void setAlertSeconds(int seconds);
 
 signals:
     void changed();
@@ -26,4 +31,5 @@ private:
 
     QString m_path;
     bool m_compactBattery = false;
+    int m_alertSeconds = 10;
 };

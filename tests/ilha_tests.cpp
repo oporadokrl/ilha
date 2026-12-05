@@ -238,6 +238,17 @@ private slots:
         // After the flash it goes back to its place.
         QTRY_COMPARE(backend.featured().value("id").toString(), QString("battery"));
 
+        // A line that follows doesn't cut a flash short; hiding does.
+        backend.push("clock", R"({"text": "12:02", "priority": -10, "flash": 0.4})");
+        backend.push("clock", R"({"text": "12:03", "priority": -10})");
+        QCOMPARE(backend.featured().value("id").toString(), QString("clock"));
+        QVERIFY(backend.featured().value("fresh").toBool());
+        QTRY_COMPARE(backend.featured().value("id").toString(), QString("battery"));
+        backend.push("clock", R"({"text": "12:04", "priority": -10, "flash": 5})");
+        backend.push("clock", "");
+        backend.push("clock", R"({"text": "12:05", "priority": -10})");
+        QCOMPARE(backend.featured().value("id").toString(), QString("battery"));
+
         backend.push("mail", R"({"text": "3 new", "urgent": true, "priority": -20})");
         backend.push("volume", R"({"text": "40%", "timeout": 5})");
         QCOMPARE(backend.featured().value("id").toString(), QString("mail"));
@@ -356,6 +367,15 @@ private slots:
             settings.setCompactBattery(true);
             QCOMPARE(changed.count(), 1);
         }
+        QVERIFY(Settings(dir.path()).compactBattery());
+        {
+            Settings settings(dir.path());
+            QCOMPARE(settings.alertSeconds(), 10);
+            settings.setAlertSeconds(30);
+            settings.setAlertSeconds(100000); // held to ten minutes
+        }
+        QCOMPARE(Settings(dir.path()).alertSeconds(), 600);
+        // Each setting keeps the other.
         QVERIFY(Settings(dir.path()).compactBattery());
         // A broken file keeps the defaults.
         QFile file(dir.path() + "/settings.json");

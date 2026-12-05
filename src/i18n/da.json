@@ -1,7 +1,16 @@
 {
   "%1 couldn't start": "%1 kunne ikke starte",
   "%1 stopped": "%1 stoppede",
+  "%Ln min": {
+    "one": "%Ln min",
+    "other": "%Ln min"
+  },
+  "%Ln s": {
+    "one": "%Ln s",
+    "other": "%Ln s"
+  },
   "Add an executable to %1. Press O to open the folder.": "Læg et program i %1. Tryk O for at åbne mappen.",
+  "Alert time": "Varighed for advarsler",
   "Battery in the small island": "Batteri i den lille ø",
   "Choose a notification or plugin": "Vælg en notifikation eller et plugin",
   "Clear all": "Ryd alle",
@@ -10,6 +19,7 @@
   "Close the island": "Luk øen",
   "Dismiss the chosen notification": "Afvis den valgte notifikation",
   "Do Not Disturb": "Forstyr ikke",
+  "How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.": "Hvor længe en advarsel, fx en kodeagent tæt på sin grænse, bliver ved siden af klokkeslættet, før den går tilbage til sin flise.",
   "No plugins yet": "Ingen plugins endnu",
   "Open or close the island": "Åbn eller luk øen",
   "Open the plugins folder": "Åbn plugin-mappen",

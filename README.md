@@ -65,7 +65,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 ## Using it
 
-**Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. You can also put the battery on the other side, in the settings (the gear at the foot of the open island, or <kbd>S</kbd>). Settings are kept in `~/.config/ilha/settings.json`.
+**Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. The settings (the gear at the foot of the open island, or <kbd>S</kbd>) can put the battery on the other side, and set how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile. Settings are kept in `~/.config/ilha/settings.json`.
 
 **Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on.
 
@@ -127,7 +127,7 @@ done
 | `urgent` | In front, outlined in red. |
 | `priority` | Higher comes first. Above 0, it shows beside the time in the closed island. |
 | `always` | Always shown as text in the closed island, as the clock is. |
-| `flash` | In front for a moment (`true`, or a number of seconds). |
+| `flash` | In front for a moment (`true`, or a number of seconds), even if more lines follow. |
 | `timeout` | Gone after this many seconds, and in front until then, as a volume change is. |
 | `splash` | The whole island, big, for a moment (`true`, or seconds up to 15). As an object, `{"icon", "text", "detail", "color", "seconds"}` shows its own look, while the tile keeps the plugin's. |
 | `panel` | What opens when its tile is clicked: `"month"`, or a list of up to twelve rows, `[{"icon", "text", "detail", "click"}]`. |
@@ -157,7 +157,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out | |
 | `volume` | The volume, for two seconds whenever it changes | Mute |
 | `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv) | Play or pause |
-| `agents` | The coding-agent usage limit nearest its end | Every limit, and start the agent |
+| `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |

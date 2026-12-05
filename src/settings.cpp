@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -24,6 +26,7 @@ void Settings::load() {
     // A file that isn't JSON keeps the defaults rather than failing.
     const QJsonObject object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     m_compactBattery = object.value("compactBattery").toBool(false);
+    m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
 bool Settings::save() const {
@@ -33,6 +36,7 @@ bool Settings::save() const {
     if (QFile file(m_path); file.open(QIODevice::ReadOnly))
         object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     object["compactBattery"] = m_compactBattery;
+    object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
     if (!file.open(QIODevice::WriteOnly))
@@ -45,6 +49,16 @@ void Settings::setCompactBattery(bool on) {
     if (on == m_compactBattery)
         return;
     m_compactBattery = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setAlertSeconds(int seconds) {
+    seconds = std::clamp(seconds, 1, 600);
+    if (seconds == m_alertSeconds)
+        return;
+    m_alertSeconds = seconds;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

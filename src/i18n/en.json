@@ -1,7 +1,16 @@
 {
   "%1 couldn't start": "%1 couldn't start",
   "%1 stopped": "%1 stopped",
+  "%Ln min": {
+    "one": "%Ln min",
+    "other": "%Ln min"
+  },
+  "%Ln s": {
+    "one": "%Ln s",
+    "other": "%Ln s"
+  },
   "Add an executable to %1. Press O to open the folder.": "Add an executable to %1. Press O to open the folder.",
+  "Alert time": "Alert time",
   "Battery in the small island": "Battery in the small island",
   "Choose a notification or plugin": "Choose a notification or plugin",
   "Clear all": "Clear all",
@@ -10,6 +19,7 @@
   "Close the island": "Close the island",
   "Dismiss the chosen notification": "Dismiss the chosen notification",
   "Do Not Disturb": "Do Not Disturb",
+  "How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.": "How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.",
   "No plugins yet": "No plugins yet",
   "Open or close the island": "Open or close the island",
   "Open the plugins folder": "Open the plugins folder",

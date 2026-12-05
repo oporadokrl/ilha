@@ -166,7 +166,8 @@ ApplicationWindow {
 
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
-    readonly property rect inputRect: help.visible
+    // A popup (the shortcuts, a list of choices) can reach past the island.
+    readonly property rect inputRect: help.visible || alertTime.popup.visible
         ? Qt.rect(0, 0, width, height)
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
                   Math.max(island.height, island.targetHeight))
@@ -707,6 +708,54 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.compactBattery
                                 onToggled: settings.compactBattery = checked
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 6
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Alert time")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: alertTime
+                                objectName: "alertTime"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                readonly property var seconds: [5, 10, 30, 60, 300]
+                                model: seconds.map(value => value < 60
+                                    ? qsTr("%Ln s", "", value)
+                                    : qsTr("%Ln min", "", value / 60))
+                                // A value set by hand in the file shows as the nearest choice.
+                                currentIndex: {
+                                    let best = 0
+                                    for (let i = 0; i < seconds.length; ++i)
+                                        if (Math.abs(seconds[i] - settings.alertSeconds) < Math.abs(seconds[best] - settings.alertSeconds))
+                                            best = i
+                                    return best
+                                }
+                                onActivated: index => settings.alertSeconds = seconds[index]
                             }
                         }
                     }

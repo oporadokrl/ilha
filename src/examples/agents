@@ -1,8 +1,10 @@
 #!/bin/bash
 # Coding agents' usage limits, from the records `omarchy-agent-usage-update`
 # writes (what Omarchy's Agents panel shows): the limit nearest its end, with
-# its meter. In front from 80%, urgent from 95%. Click it for every limit
-# and when each starts over, and to start the default agent.
+# its meter, yellow from 80% and red from 95%. Crossing either comes beside
+# the time for as long as Ilha's settings say ("Alert time"), then goes back
+# to its tile. Click it for every limit and when each starts over, and to
+# start the default agent.
 #
 # It runs the update itself, as the Agents panel does: every 15 minutes, every
 # 3 while a limit is near. What the update writes is watched, so the island
@@ -45,7 +47,23 @@ nearest() {
   ' "$usage_dir"/*.json 2>/dev/null
 }
 
-last="" near=false last_near=false
+settings=${XDG_CONFIG_HOME:-$HOME/.config}/ilha/settings.json
+# How long an alert stays beside the time, from Ilha's settings.
+alert_seconds() {
+  local seconds
+  seconds=$(jq -r '.alertSeconds // 10' "$settings" 2>/dev/null)
+  [[ $seconds =~ ^[0-9]+$ ]] && ((seconds >= 1 && seconds <= 600)) || seconds=10
+  echo "$seconds"
+}
+
+# The level already announced this session, so a restart doesn't announce
+# it again; it drops when the limit starts over.
+runtime=${XDG_RUNTIME_DIR:-/tmp}/ilha-agents
+mkdir -p "$runtime"
+announced=$(cat "$runtime/level" 2>/dev/null)
+[[ $announced =~ ^[0-2]$ ]] || announced=0
+
+last="" near=false level=0
 report() {
   local data line=""
   data=$(nearest)
@@ -62,8 +80,9 @@ report() {
     if [[ -n $resets ]] && when=$(date -d "$resets" '+%a %H:%M' 2>/dev/null); then
       detail="$detail · $(t "resets" "reinicia") $when"
     fi
-    near=false
-    ((percent >= 80)) && near=true
+    near=false level=0
+    ((percent >= 80)) && near=true level=1
+    ((percent >= 95)) && level=2
     # The panel: each limit, with when it starts over.
     local panel="[]" limit when label
     while read -r limit; do
@@ -86,17 +105,19 @@ report() {
         text: "\(.name) \($percent)%",
         detail: $detail,
         progress: .percent,
-        urgent: ($percent >= 95),
-        priority: (if $percent >= 80 then 3 else -13 end)
+        color: (if $percent >= 95 then "red" elif $percent >= 80 then "yellow" else "" end),
+        priority: -13
       }' <<<"$data")
   fi
   [[ $line == "$last" ]] && return
-  local was_near=$last_near
-  last=$line last_near=$near
-  # Crossing into the last fifth comes to the front for a moment. The flash
-  # stays out of what is compared, or the next line would cancel it.
-  if [[ $near == true && $was_near != true && -n $line ]]; then
-    jq -c '.flash = true' <<<"$line"
+  local was=$announced
+  last=$line announced=$level
+  echo "$level" >"$runtime/level"
+  # Crossing 80% or 95% comes beside the time for a while, then goes back to
+  # its tile. The flash stays out of what is compared, or the next line
+  # would cancel it.
+  if ((level > was)) && [[ -n $line ]]; then
+    jq -c --argjson seconds "$(alert_seconds)" '.flash = $seconds' <<<"$line"
   else
     echo "$line"
   fi

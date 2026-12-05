@@ -289,8 +289,13 @@ void Backend::apply(Plugin &plugin, const QByteArray &line) {
 
     delete plugin.timeout;
     plugin.timeout = nullptr;
-    delete plugin.flash;
-    plugin.flash = nullptr;
+    // A flash under way outlasts the lines that follow it (an agent's
+    // records rewritten a second later): only a line that says "flash"
+    // again, or one that hides the plugin, ends it.
+    if (state.contains("flash") || !visible(plugin)) {
+        delete plugin.flash;
+        plugin.flash = nullptr;
+    }
 
     const QString id = plugin.id;
     if (const double seconds = state.value("timeout").toDouble(); seconds > 0 && visible(plugin)) {
