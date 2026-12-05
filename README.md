@@ -1,113 +1,166 @@
 # Ilha
 
-A dynamic island for the Omarchy desktop: a capsule at the top of the screen, under the bar, showing the status of the plugins you add to it. It shows what matters most and opens into the whole list when you point at it.
+A dynamic island for the [Omarchy](https://omarchy.org) desktop. *Ilha* is Portuguese for island.
 
-![The island, small](docs/compact.png)
+A small capsule over the middle of the bar shows the time and whatever is happening right now. Point at it, or click it, and it opens into tiles for every plugin, with your notifications above them. Plug in the charger and it grows for a moment, the way a phone does.
 
-![The island, open](docs/open.png)
+<p align="center">
+  <img src="docs/compact.png" alt="The closed island: the song playing, beside the time">
+</p>
 
-It follows the Omarchy theme and language live, and sits over the middle of the bar as an overlay: it takes the pointer only where it is drawn, and the keyboard only while opened on purpose (a click, Space, or `ilha notify toggle`), so a pointer passing over the bar never takes the keyboard from the window being typed in.
+<p align="center">
+  <img src="docs/open.png" alt="The open island: a grid of plugin tiles" width="420">
+  <img src="docs/month.png" alt="The clock's panel: the month, with the next events under it" width="420">
+</p>
 
-Closed, the island shows the time and nothing else, unless something is happening: music playing, an event about to start, something urgent, or a plugin that just asked to be seen shows beside it. A dot means there are notifications (grey while Do Not Disturb holds them back). The battery's icon can sit on the other side: turn it on in the settings (the gear at the foot of the open island, or S), kept in `~/.config/ilha/settings.json`.
+<p align="center">
+  <img src="docs/splash.png" alt="The charger going in: the island grows, big and green">
+</p>
 
-## Notifications
+- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, music, coding-agent limits, system updates, and Omarchy's indicators.
+- **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications show as one-line banners that open in full under the pointer, with their pictures, actions, and Do Not Disturb.
+- **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit.
+- **Made for Omarchy.** It follows the theme (light or dark) and the language live, uses Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
+- **Out of the way.** It takes the pointer only where it is drawn. It takes the keyboard only when you open it on purpose, so a pointer passing over the bar never steals the keyboard from the window you are typing in.
 
-Ilha is also the desktop's notification daemon (`org.freedesktop.Notifications`). A notification opens the island as a banner for five seconds (or the time it asks for; critical ones until dismissed), then stays in the island's list until it is clicked or dismissed. One that sets its own time, or is transient, goes when its time is up. Do Not Disturb keeps the banners away, except critical ones, and survives a restart.
+## Install
 
-Clicking a notification runs its default action, or else focuses the app that sent it; its buttons are its actions. Omarchy's own hints are honoured as Omarchy's daemon honours them: `omarchy-glyph` for the icon, `omarchy-exec-argv` for the click and `omarchy-actions` for buttons that run commands, held to the same checks (an argv of plain strings, run without a shell, never a program that starts with `-`). Pictures come as pixels (`image-data`), a local file, or a theme icon; files under `/proc`, `/sys`, `/dev`, and `/run` are refused, and the body is always shown as plain text.
-
-While Omarchy's own daemon (`omarchy.notifications`) is running it has the name; Ilha waits in the bus's queue and takes over the moment it is disabled:
+Ilha needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The example plugins use `jq`, `inotifywait` (from inotify-tools), and `curl`.
 
 ```sh
-ilha notify act           # click the newest, or dismiss it
-ilha notify dismiss       # dismiss the newest
+git clone https://github.com/oporadokrl/ilha
+cd ilha
+bin/build                                # build into build/
+bin/test                                 # run the tests offscreen
+cmake --install build --prefix ~/.local  # install it, with its launcher entry
+```
+
+The first run creates `~/.config/ilha/plugins/` and puts the example plugins in it.
+
+### Over the middle of Omarchy's bar
+
+To have the island take the place of the bar's middle and of Omarchy's notifications:
+
+1. In `~/.config/omarchy/shell.json`, empty `centerBegin`, `center`, and `centerEnd` in `bar.layout`. Add `omarchy.notifications`, `omarchy.agents`, and `omarchy.weather` (and a calendar plugin, if you have one) to `disabledPlugins`. Then run `omarchy restart shell`.
+2. Start it with the desktop by adding `o.launch_on_start("ilha")` to `~/.config/hypr/autostart.lua`.
+3. Let D-Bus start it for the first notification, with `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service`:
+
+   ```ini
+   [D-BUS Service]
+   Name=org.freedesktop.Notifications
+   Exec=/home/you/.local/bin/ilha
+   ```
+
+4. Point the notification keys at it in `~/.config/hypr/bindings.lua`:
+
+   ```lua
+   o.rebind("SUPER + comma", "Click or dismiss the last notification", "ilha notify act")
+   o.rebind("SUPER + SHIFT + comma", "Dismiss all notifications", "ilha notify dismiss-all")
+   o.rebind("SUPER + ALT + comma", "Dismiss last notification", "ilha notify dismiss")
+   o.rebind("SUPER + CTRL + comma", "Open or close the island", "ilha notify toggle")
+   o.rebind("SUPER + CTRL + ALT + comma", "Toggle Do Not Disturb", "ilha dnd toggle")
+   ```
+
+While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's queue and takes over the moment Omarchy's daemon is disabled.
+
+## Using it
+
+**Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. You can also put the battery on the other side, in the settings (the gear at the foot of the open island, or <kbd>S</kbd>). Settings are kept in `~/.config/ilha/settings.json`.
+
+**Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on.
+
+**Notifications** arrive as a banner for five seconds, or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it.
+- **Clicking** runs its default action, or else focuses the app that sent it.
+- **Omarchy's hints** are honoured with the same checks as Omarchy's daemon: `omarchy-glyph` for the icon, and `omarchy-exec-argv` and `omarchy-actions` to run commands. A command must be an argv of plain strings, is run without a shell, and its program may never start with `-`.
+- **Pictures** come as pixels, a local file, or a theme icon. Files under `/proc`, `/sys`, `/dev`, and `/run` are refused.
+- **The body** is always shown as plain text.
+
+| Key | Action |
+|-----|--------|
+| <kbd>Space</kbd> | Open or close the island |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Choose a notification or tile |
+| <kbd>Enter</kbd> | Click the chosen one, or open its panel |
+| <kbd>Esc</kbd> | Back out of a panel, or close the island |
+| <kbd>Delete</kbd> | Dismiss the chosen notification |
+| <kbd>C</kbd> | Clear all notifications |
+| <kbd>D</kbd> | Turn Do Not Disturb on or off |
+| <kbd>S</kbd> | Open the settings |
+| <kbd>O</kbd> | Open the plugins folder |
+| <kbd>R</kbd> | Restart the plugins |
+| <kbd>?</kbd> | Show the shortcuts |
+| <kbd>Q</kbd> | Quit |
+
+From a terminal or a key binding:
+
+```sh
+ilha notify act            # click the newest notification, or dismiss it
+ilha notify dismiss        # dismiss the newest
 ilha notify dismiss-all
-ilha notify toggle        # open or close the island
+ilha notify toggle         # open or close the island
 ilha dnd [on|off|toggle|status]
-```
-
-## Plugins
-
-A plugin is any executable in `~/.config/ilha/plugins/`, in any language. The island runs it for as long as it is running itself, and the plugin prints one line on stdout whenever its status changes:
-
-```json
-{"icon": "", "text": "Clair de Lune", "detail": "Debussy", "progress": 0.42}
-```
-
-| Field      | Meaning |
-|------------|---------|
-| `text`     | What the island shows. Empty, or an empty line, hides the plugin. |
-| `icon`     | A glyph; Nerd Font icons work. |
-| `detail`   | A second line, shown when the island is open. |
-| `progress` | 0 to 1: a bar under the text. |
-| `color`    | A theme color (`red`, `green`, …) or `#rrggbb` for the icon. |
-| `urgent`   | Always in front, outlined in red. |
-| `priority` | Higher goes in front; the clock sits at -10. |
-| `flash`    | In front for a moment (`true` for 3 seconds, or a number of seconds), then back in its place. |
-| `timeout`  | Gone after this many seconds, and in front until then, like a volume change. |
-
-A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it, writes `click` to its stdin. A bash plugin that reads clicks in a loop sent to the background has to hand it stdin by name (`exec 3<&0` … `done <&3 &`): bash gives a background job `/dev/null` otherwise. The folder is watched: a plugin added, edited, or deleted is started, restarted, or stopped at once. A plugin that exits with an error is shown with the last line it wrote to stderr; one that exits cleanly keeps what it last said.
-
-A line can carry a panel that opens in the island when its tile is clicked, instead of the click going to the plugin: `"panel": "month"` is a month calendar (with a dot on each day listed in `"marks"`, as `YYYY-MM-DD`), and `"panel": [{"icon", "text", "detail", "click"}, ...]` lists up to twelve rows; a row with `"click": true` writes `click N` (counting from 0) to the plugin. `"action"` names a button at the foot of the panel that writes `click`. The examples use them: `clock` shows the month with the calendar's events marked and the next ones under it (`"rows"` beside `"panel": "month"`), `weather` five days, `agents` every limit.
-
-`"splash": true` (or a number of seconds, up to 15) takes the whole island for a moment, big, as a phone shows its charger: `battery` does it when the charger goes in. As an object, `{"icon", "text", "detail", "color", "seconds"}`, it shows that in place of the plugin's own, which the tile keeps: `battery` shows an unplugged plug when the charger comes out. A click opens the island and ends it; a notification goes first.
-
-Notifications show as one line, the title and as much of the body as fits, and open in full while the pointer rests on one or the arrows choose it; a critical one is always whole.
-
-A line with `"switch": true` is a control rather than a status: it shows as a small round button under the tiles, lit while `"on": true`, never comes to the front, and appears in the small island only while on. Its click is the plugin's to act on, as any other.
-
-Plugins should wait on events rather than poll: `pactl subscribe`, `upower --monitor`, `nmcli monitor`, `playerctl --follow`, `dbus-monitor`, `inotifywait` on the files a state lives in. Each runs in its own process group, which is stopped with the island. Two examples have nothing to wait on and check on a schedule: `weather`, and the night light, recording and passwordless parts of `indicators` (every five seconds).
-
-The first run puts the examples in the folder. For the middle of Omarchy's bar: `clock` (the date and time, always in the small island; click it for the month with the next events from `omarchy-calendar-sync` under it), `calendar` (only while an event is about to start or on: counting down from 15 minutes before, then how much has gone; its reminders as notifications; click to join), `weather` (where Omarchy's weather is set, from Open-Meteo, every 30 minutes), `update` (when `omarchy-update-available` says so; click to update), `indicators` (night light, reminders, screen recording, passwordless sudo or login), `stay-awake` (a switch to keep the computer awake), and `agents` (the coding-agent usage limit nearest its end, which also runs `omarchy-agent-usage-update` as the Agents panel does). And four more: `clock`; `volume` (shown for two seconds whenever it changes; click to mute); `battery` (in front when the charger goes in or out, urgent when nearly empty); and `music`, what any MPRIS player (Spotify, a browser, VLC, mpv with mpv-mpris) is playing, in front for a moment on a new track, at the back while paused; click to play or pause. It talks to the players over D-Bus with `dbus-monitor`, `busctl`, and `jq`, so it needs no `playerctl`.
-
-### From outside a plugin
-
-Any script can show a one-off status:
-
-```sh
 ilha push build '{"icon": "", "text": "Build passed", "timeout": 5}'
-ilha push build   # clears it
+ilha push build            # clear what was pushed
 ```
 
-It exits 1 when the island isn't running. Launching `ilha` again opens the running island.
+`ilha push` exits 1 when the island isn't running. Launching `ilha` while it is already running opens the island.
 
-## Shortcuts
+## Writing a plugin
 
-Once the island is clicked:
-
-| Key     | Action |
-|---------|--------|
-| Space   | Open or close the island |
-| ← → ↑ ↓ | Choose a notification or plugin tile |
-| Enter   | Click the chosen one |
-| Delete  | Dismiss the chosen notification |
-| C       | Clear all notifications |
-| S       | Open the settings |
-| D       | Turn Do Not Disturb on or off |
-| Esc     | Close the island |
-| O       | Open the plugins folder |
-| R       | Restart the plugins |
-| ?       | Show or hide the shortcuts |
-| Q       | Quit |
-
-## In place of the middle of the bar
-
-To have the island take over the middle of Omarchy's bar and its notifications:
-
-- empty `centerBegin`, `center`, and `centerEnd` in `bar.layout` of `~/.config/omarchy/shell.json`, and add `omarchy.notifications`, `omarchy.agents`, and `omarchy.weather` (and a calendar plugin, if any) to `disabledPlugins`, then `omarchy restart shell`;
-- start it with the desktop, in `~/.config/hypr/autostart.lua`: `o.launch_on_start("ilha")`;
-- let D-Bus start it for the first notification, with `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service` (`Name=org.freedesktop.Notifications`, `Exec=` the path to `ilha`);
-- point the notification keys at it in `~/.config/hypr/bindings.lua`, for example `o.rebind("SUPER + comma", "Click or dismiss the last notification", "ilha notify act")`.
-
-## Building
-
-Needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The examples use `jq`, `inotifywait` (inotify-tools), and `curl`.
+A plugin is any executable in `~/.config/ilha/plugins/`. Ilha runs it for as long as Ilha itself runs. Whenever its status changes, the plugin prints one line on stdout:
 
 ```sh
-bin/build                               # build into build/
-bin/test                                # build, then run the tests offscreen
-cmake --install build --prefix ~/.local # put it in the app launcher
+#!/bin/bash
+# The load average, every ten seconds.
+while true; do
+  printf '{"icon": "\uf2db", "text": "%s"}\n' "$(cut -d' ' -f1 /proc/loadavg)"
+  sleep 10
+done
 ```
+
+| Field | Meaning |
+|-------|---------|
+| `text` | What the island shows. An empty text, or an empty line, hides the plugin. |
+| `icon` | A glyph; Nerd Font icons work. |
+| `detail` | A second line, shown in the open island. |
+| `progress` | From 0 to 1: a meter under the tile. |
+| `color` | A theme color (`red`, `green`, …) or `#rrggbb`, for the icon. |
+| `urgent` | In front, outlined in red. |
+| `priority` | Higher comes first. Above 0, it shows beside the time in the closed island. |
+| `always` | Always shown as text in the closed island, as the clock is. |
+| `flash` | In front for a moment (`true`, or a number of seconds). |
+| `timeout` | Gone after this many seconds, and in front until then, as a volume change is. |
+| `splash` | The whole island, big, for a moment (`true`, or seconds up to 15). As an object, `{"icon", "text", "detail", "color", "seconds"}` shows its own look, while the tile keeps the plugin's. |
+| `panel` | What opens when its tile is clicked: `"month"`, or a list of up to twelve rows, `[{"icon", "text", "detail", "click"}]`. |
+| `marks`, `rows` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), and rows to list under the month. |
+| `action` | A button at the foot of its panel. |
+| `switch`, `on` | Shows it as a small round button, lit while `on` is true, rather than as a tile. |
+
+A line that isn't JSON is shown as plain text.
+
+Clicks reach the plugin on its stdin:
+- Clicking a tile without a panel, or a panel's `action` button, writes `click`.
+- A panel row with `"click": true` writes `click N`, counting from 0.
+
+A bash plugin that reads clicks in a background loop has to pass stdin along by name (`exec 3<&0` … `done <&3 &`), because bash gives a background job `/dev/null` otherwise.
+
+The folder is watched, so a plugin you add, edit, or delete is started, restarted, or stopped at once. A plugin that fails is shown with the last line it wrote to stderr. Each plugin runs in its own process group, which is stopped with the island.
+
+Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`.
+
+### The examples
+
+| Plugin | What it shows | Click |
+|--------|---------------|-------|
+| `clock` | The date and time | The month, with the next events from `omarchy-calendar-sync` |
+| `calendar` | An event about to start (counting down from 15 minutes) or on now; its reminders, as notifications | Join the meeting |
+| `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
+| `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out | |
+| `volume` | The volume, for two seconds whenever it changes | Mute |
+| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv) | Play or pause |
+| `agents` | The coding-agent usage limit nearest its end | Every limit, and start the agent |
+| `update` | An Omarchy update, when there is one | Update |
+| `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
+| `stay-awake` | A switch that keeps the computer awake | Turn it on or off |
 
 ## License
 
