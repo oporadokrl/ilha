@@ -39,8 +39,14 @@ pactl subscribe | while read -r event; do
   else
     big=$'\U000F057E' color="" detail=Volume
   fi
+  # Only the splash: neither priority nor a timeout, which would put it beside
+  # the time as the island shrinks back. Once the changes stop, an empty line
+  # takes it away, splash and all.
   jq -nc --arg text "$level%" --argjson progress "$progress" --arg color "$color" \
     --arg big "$big" --arg detail "$detail" \
-    '{icon: "\uf028", text: $text, progress: $progress, color: $color, timeout: 2, priority: 5,
-      splash: {icon: $big, detail: $detail, color: $color, seconds: 1.5}}'
+    '{icon: "\uf028", text: $text, progress: $progress, color: $color,
+      splash: {icon: $big, detail: $detail, color: $color, seconds: 3}}'
+  [[ -n ${hide:-} ]] && kill "$hide" 2>/dev/null
+  { sleep 1.5; echo; } &
+  hide=$!
 done
