@@ -1,8 +1,9 @@
 #!/bin/bash
 # The weather where Omarchy's weather is set (Setup > Weather, kept in
 # ~/.local/state/omarchy/settings/weather.json), from Open-Meteo: in the list
-# as an icon and the temperature, with the day's low and high. Every 30
-# minutes, at once when the place changes, and when clicked.
+# as an icon and the temperature, with the day's low and high; click it for
+# the next five days. Every 30 minutes, at once when the place changes, and
+# from its panel's Refresh.
 #
 # The weather has no event to wait on, so this is the one example that asks
 # on a schedule; it asks what Omarchy's own weather widget asks.
@@ -57,7 +58,7 @@ report() {
   fi
   # Open-Meteo refuses curl's own User-Agent.
   response=$(curl -fsS --max-time 15 --max-filesize 200000 -A "ilha (+https://github.com/omacom/omarchy)" \
-    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1" 2>/dev/null) || return
+    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5" 2>/dev/null) || return
   local temp code day low high icon text line
   temp=$(jq -r '.current.temperature_2m | round' <<<"$response" 2>/dev/null) || return
   code=$(jq -r '.current.weather_code' <<<"$response")
@@ -66,9 +67,29 @@ report() {
   high=$(jq -r '.daily.temperature_2m_max[0] | round' <<<"$response")
   [[ $temp =~ ^-?[0-9]+$ ]] || return
   IFS=$'\t' read -r icon text < <(describe "$code" "$day")
+  # The panel: today and the four days after, each with its sky.
+  local panel="[]" i date dcode dlow dhigh rain dicon dtext dname
+  for i in 0 1 2 3 4; do
+    date=$(jq -r ".daily.time[$i] // empty" <<<"$response")
+    [[ $date =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || break
+    dcode=$(jq -r ".daily.weather_code[$i]" <<<"$response")
+    dlow=$(jq -r ".daily.temperature_2m_min[$i] | round" <<<"$response")
+    dhigh=$(jq -r ".daily.temperature_2m_max[$i] | round" <<<"$response")
+    rain=$(jq -r ".daily.precipitation_probability_max[$i] // empty" <<<"$response")
+    IFS=$'\t' read -r dicon dtext < <(describe "$dcode" 1)
+    case $i in
+      0) dname=$([[ -n ${pt:-} ]] && echo Hoje || echo Today) ;;
+      1) dname=$([[ -n ${pt:-} ]] && echo Amanhã || echo Tomorrow) ;;
+      *) dname=$(date -d "$date" '+%A') ;;
+    esac
+    panel=$(jq -c --arg icon "$dicon" --arg text "${dname^} · $dlow° / $dhigh°" \
+      --arg detail "$dtext${rain:+ · $rain% $([[ -n ${pt:-} ]] && echo "de chance de chuva" || echo "chance of rain")}" \
+      '. + [{icon: $icon, text: $text, detail: $detail}]' <<<"$panel")
+  done
   line=$(jq -nc --arg icon "$icon" --arg text "$temp°" \
-    --arg detail "$text · ${name:+$name · }$low° / $high°" \
-    '{icon: $icon, text: $text, detail: $detail, priority: -11}')
+    --arg detail "$text · ${name:+$name · }$low° / $high°" --argjson panel "$panel" \
+    --arg action "$([[ -n ${pt:-} ]] && echo Atualizar || echo Refresh)" \
+    '{icon: $icon, text: $text, detail: $detail, priority: -11, panel: $panel, action: $action}')
   [[ $line == "$last" ]] && return
   last=$line
   echo "$line"

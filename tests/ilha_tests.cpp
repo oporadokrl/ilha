@@ -3,6 +3,7 @@
 #include <QDBusPendingCall>
 #include <QDBusServer>
 #include <QDir>
+#include <QJsonArray>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -263,6 +264,70 @@ private slots:
         backend.push("awake", R"({"text": "Staying awake", "switch": true, "on": true})");
         QVERIFY(awake().value("on").toBool());
         QCOMPARE(backend.featured().value("id").toString(), QString("clock"));
+    }
+
+    void aPanelIsAMonthOrRows() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        backend.push("clock", R"({"text": "12:00", "panel": "month", "marks": ["2026-12-25", "no", "2026-1-1"]})");
+        QVariantMap panel = backend.items().first().toMap().value("panel").toMap();
+        QCOMPARE(panel.value("kind").toString(), QString("month"));
+        // Only real dates are marks.
+        QCOMPARE(panel.value("marks").toStringList(), QStringList({"2026-12-25"}));
+
+        QJsonArray rows;
+        for (int i = 0; i < 20; ++i)
+            rows.append(QJsonObject{{"text", QString("row %1").arg(i)}, {"click", i == 1}});
+        rows.insert(0, QJsonObject{{"detail", "no text, no row"}});
+        backend.push("weather", QJsonDocument(QJsonObject{{"text", "19°"}, {"panel", rows}, {"action", "Refresh"}})
+                                    .toJson(QJsonDocument::Compact));
+        QVariantMap weather;
+        for (const QVariant &item : backend.items())
+            if (item.toMap().value("id") == "weather")
+                weather = item.toMap();
+        panel = weather.value("panel").toMap();
+        QCOMPARE(panel.value("kind").toString(), QString("rows"));
+        const QVariantList list = panel.value("rows").toList();
+        QCOMPARE(list.size(), 12);
+        QCOMPARE(list.first().toMap().value("text").toString(), QString("row 0"));
+        QVERIFY(list.at(1).toMap().value("clickable").toBool());
+        QCOMPARE(weather.value("action").toString(), QString("Refresh"));
+
+        // Anything else is no panel at all.
+        backend.push("odd", R"({"text": "x", "panel": 7})");
+        for (const QVariant &item : backend.items())
+            if (item.toMap().value("id") == "odd")
+                QVERIFY(item.toMap().value("panel").toMap().isEmpty());
+    }
+
+    void aRowClickReachesThePlugin() {
+        QTemporaryDir dir;
+        plugin(dir.path(), "echo", R"(echo ready; while read -r line; do echo "got $line"; done)");
+        Backend backend(dir.path(), false);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("ready"));
+        backend.activateRow("echo", 3);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("got click 3"));
+        backend.activateRow("echo", -1); // Nothing for a row that can't be.
+    }
+
+    void aSplashTakesTheIslandAMoment() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        QSignalSpy changed(&backend, &Backend::splashChanged);
+        backend.push("battery", R"({"text": "80%", "detail": "Charging"})");
+        QVERIFY(backend.splash().isEmpty());
+        backend.push("battery", R"({"text": "80%", "detail": "Charging", "splash": 0.3})");
+        QCOMPARE(backend.splash().value("id").toString(), QString("battery"));
+        QVERIFY(changed.count() >= 1);
+        // It follows its plugin while it lasts, then goes.
+        backend.push("battery", R"({"text": "81%"})");
+        QCOMPARE(backend.splash().value("text").toString(), QString("81%"));
+        QTRY_VERIFY(backend.splash().isEmpty());
+        // And ends early when asked.
+        backend.push("battery", R"({"text": "81%", "splash": true})");
+        QVERIFY(!backend.splash().isEmpty());
+        backend.endSplash();
+        QVERIFY(backend.splash().isEmpty());
     }
 
     void aTimeoutHidesTheStatus() {
@@ -811,6 +876,54 @@ private slots:
         QTest::keyClick(window, 'C');
         QVERIFY(notes.list().isEmpty());
         QTest::keyClick(window, Qt::Key_Escape);
+
+        // A notification is one line until chosen; the arrows open it.
+        notes.setDoNotDisturb(false);
+        notes.notify("Chat", 0, "", "Long", "A body\nwith lines", {}, {}, -1);
+        QTRY_VERIFY(item(window->contentItem(), "note"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::keyClick(window, Qt::Key_Space);
+        auto *note = item(window->contentItem(), "note");
+        QVERIFY(note && !note->property("open").toBool());
+        // The pointer resting on it opens it too, and leaving closes it.
+        QTRY_VERIFY(note->width() > 0);
+        const QPoint onNote = note->mapToScene(QPointF(note->width() / 2, 10)).toPoint();
+        QTest::mouseMove(window, onNote);
+        QTRY_VERIFY(note->property("open").toBool());
+        QTest::mouseMove(window, QPoint(2, window->height() - 2));
+        QTRY_VERIFY(!note->property("open").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_VERIFY(note->property("open").toBool());
+        QTest::keyClick(window, 'C');
+        QTest::keyClick(window, Qt::Key_Escape);
+
+        // A tile with a panel opens it in place of the tiles; Escape steps back.
+        backend.push("clock", R"({"text": "12:00", "priority": 50, "panel": "month", "marks": ["2026-12-25"]})");
+        QTest::keyClick(window, Qt::Key_Space);
+        window->setProperty("selected", 0);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(window->property("panelId").toString(), QString("clock"));
+        QTRY_VERIFY(item(window->contentItem(), "month"));
+        auto *monthName = item(window->contentItem(), "monthName");
+        QVERIFY(monthName);
+        const QString thisMonth = monthName->property("text").toString();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(window->property("monthOffset").toInt(), 1);
+        QTRY_VERIFY(monthName->property("text").toString() != thisMonth);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(window->property("panelId").toString(), QString());
+        QVERIFY(window->property("expanded").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("expanded").toBool());
+
+        // A splash makes the closed island big a moment; Escape ends it.
+        backend.push("battery", R"({"text": "80%", "detail": "Charging", "progress": 0.8, "splash": 5})");
+        QTRY_VERIFY(window->property("splashing").toBool());
+        QTRY_COMPARE(island->width(), 380.0);
+        QCOMPARE(item(window->contentItem(), "splashText")->property("text").toString(), QString("80%"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("splashing").toBool());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

@@ -1,3 +1,4 @@
+#include <algorithm>
 // ilha — a dynamic island for the Omarchy desktop: a capsule at the top of
 // the screen showing the status of the plugins added to it.
 
@@ -243,9 +244,14 @@ int main(int argc, char *argv[]) {
         for (int i = 0; i < keys.size(); ++i) {
             QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
                 for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
-                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") != 0
+                        || !shortcut->property("enabled").toBool())
+                        continue;
+                    // A Shortcut has one sequence, or several (Return and Enter).
+                    QStringList sequences = shortcut->property("sequences").toStringList();
+                    sequences << shortcut->property("sequence").toString();
+                    if (std::any_of(sequences.cbegin(), sequences.cend(),
+                                    [&key](const QString &sequence) { return QKeySequence(sequence) == key; })) {
                         QMetaObject::invokeMethod(shortcut, "activated");
                         break;
                     }

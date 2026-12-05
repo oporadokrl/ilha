@@ -1,5 +1,7 @@
 #include "backend.h"
 
+#include <QRegularExpression>
+
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -43,6 +45,13 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
     // folder is read again once they have settled.
     m_rescan.setSingleShot(true);
     m_rescan.setInterval(150);
+    m_splashTimer.setSingleShot(true);
+    connect(&m_splashTimer, &QTimer::timeout, this, &Backend::endSplash);
+    // What a splash shows follows its plugin, as it changes.
+    connect(this, &Backend::itemsChanged, this, [this] {
+        if (!m_splash.isEmpty())
+            emit splashChanged();
+    });
     connect(&m_rescan, &QTimer::timeout, this, &Backend::scan);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_rescan, qOverload<>(&QTimer::start));
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_rescan, qOverload<>(&QTimer::start));
@@ -302,6 +311,14 @@ void Backend::apply(Plugin &plugin, const QByteArray &line) {
         });
         plugin.timeout->start(int(seconds * 1000));
     }
+    // The whole island, for a few seconds (true) or as many as it says.
+    const QVariant splash = state.value("splash");
+    if (splash.isValid() && splash.toBool() && visible(plugin)) {
+        const double seconds = splash.typeId() == QMetaType::Bool ? 0 : std::clamp(splash.toDouble(), 0.0, 15.0);
+        m_splash = plugin.id;
+        m_splashTimer.start(seconds > 0 ? int(seconds * 1000) : 4000);
+        emit splashChanged();
+    }
     const QVariant flash = state.value("flash");
     if (flash.isValid() && flash.toBool() && visible(plugin)) {
         // In front for a while, then back in its place.
@@ -325,6 +342,39 @@ bool Backend::visible(const Plugin &plugin) const {
     return !plugin.error.isEmpty() || !plugin.state.value("text").toString().isEmpty();
 }
 
+// What opens when its tile is clicked: a month ("month", with the days that
+// have something marked), or up to a dozen rows of icon, text and detail.
+// Anything else is no panel, and a click goes straight to the plugin.
+static QVariantMap panelOf(const QVariantMap &state) {
+    const QVariant panel = state.value("panel");
+    if (panel.typeId() == QMetaType::QString && panel.toString() == "month") {
+        QStringList marks;
+        static const QRegularExpression day("^\\d{4}-\\d{2}-\\d{2}$");
+        for (const QVariant &mark : state.value("marks").toList())
+            if (day.match(mark.toString()).hasMatch() && marks.size() < 400)
+                marks << mark.toString();
+        return {{"kind", "month"}, {"marks", marks}};
+    }
+    if (panel.typeId() != QMetaType::QVariantList)
+        return {};
+    QVariantList rows;
+    for (const QVariant &value : panel.toList()) {
+        const QVariantMap row = value.toMap();
+        const QString text = row.value("text").toString().left(200);
+        if (text.isEmpty())
+            continue;
+        rows << QVariantMap{{"text", text},
+                            {"icon", row.value("icon").toString().left(8)},
+                            {"detail", row.value("detail").toString().left(300)},
+                            {"clickable", row.value("click").toBool()}};
+        if (rows.size() == 12)
+            break;
+    }
+    if (rows.isEmpty())
+        return {};
+    return {{"kind", "rows"}, {"rows", rows}};
+}
+
 QVariantMap Backend::describe(const Plugin &plugin) const {
     QVariantMap item;
     item["id"] = plugin.id;
@@ -342,6 +392,9 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["switch"] = plugin.state.value("switch").toBool();
     item["on"] = plugin.state.value("on").toBool();
     item["priority"] = plugin.state.value("priority").toInt();
+    item["panel"] = panelOf(plugin.state);
+    // The button at the foot of its panel that clicks the plugin itself.
+    item["action"] = plugin.state.value("action").toString().left(40);
     const QVariant progress = plugin.state.value("progress");
     item["progress"] = progress.isValid() ? std::clamp(progress.toDouble(), 0.0, 1.0) : -1.0;
     item["error"] = plugin.error;
@@ -391,11 +444,34 @@ QVariantMap Backend::featured() const {
     return best ? describe(*best) : QVariantMap();
 }
 
+QVariantMap Backend::splash() const {
+    const auto it = m_plugins.constFind(m_splash);
+    if (m_splash.isEmpty() || it == m_plugins.constEnd() || !visible(*it))
+        return {};
+    return describe(*it);
+}
+
+void Backend::endSplash() {
+    if (m_splash.isEmpty())
+        return;
+    m_splash.clear();
+    m_splashTimer.stop();
+    emit splashChanged();
+}
+
 void Backend::activate(const QString &id) {
     auto it = m_plugins.find(id);
     if (it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
         return;
     it->process->write("click\n");
+}
+
+void Backend::activateRow(const QString &id, int row) {
+    auto it = m_plugins.find(id);
+    if (row < 0 || it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    // "click 2": the third row of its panel.
+    it->process->write("click " + QByteArray::number(row) + "\n");
 }
 
 void Backend::reload() {

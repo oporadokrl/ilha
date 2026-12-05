@@ -30,8 +30,20 @@ ApplicationWindow {
     property bool hoverOpen: false
     readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null
     property int selected: 0
+    // The arrows chose last, not the pointer: a chosen notification opens up.
+    property bool byKeyboard: false
+    // The plugin whose panel is open in place of the tiles, and which month
+    // the month panel shows, counted from this one.
+    property string panelId: ""
+    property int monthOffset: 0
+    readonly property var panelItem: panelId === "" || banner !== null
+        ? null : (items.find(item => item.id === panelId) || null)
 
     readonly property var items: backend.items
+    // A plugin that asked for the whole island a moment (the charger going
+    // in): big, then small again. Opening the island takes over from it.
+    readonly property var splash: backend.splash
+    readonly property bool splashing: splash.id !== undefined && !expanded
     readonly property var featured: backend.featured
     readonly property var notes: notifications.list
     readonly property var banner: {
@@ -55,10 +67,28 @@ ApplicationWindow {
     readonly property var others: items.filter(item => !item.always && item.id !== featured.id
                                                      && (!item.switch || item.on))
 
-    function expand() { pinned = true }
+    function expand() { pinned = true; backend.endSplash() }
     // The notifications key: a second press closes what the first opened.
     function toggle() { if (pinned) collapse(); else expand() }
+    // A tile with a panel opens it; any other is clicked.
+    function openTile(item) {
+        if (item.panel && item.panel.kind) {
+            monthOffset = 0
+            panelId = item.id
+            pinned = true
+        } else {
+            backend.activate(item.id)
+        }
+    }
+    function closePanel() { panelId = "" }
+    function back() {
+        if (splashing) backend.endSplash()
+        else if (panelItem !== null) closePanel()
+        else collapse()
+    }
     function collapse() {
+        panelId = ""
+        byKeyboard = false
         pinned = false
         hoverOpen = false
         lingering.stop()
@@ -67,6 +97,7 @@ ApplicationWindow {
     }
     function select(step) {
         pinned = true
+        byKeyboard = true
         if (rows.length > 0)
             selected = (selected + step + rows.length) % rows.length
     }
@@ -85,10 +116,13 @@ ApplicationWindow {
         if (row.kind === "note")
             notifications.activate(row.data.id)
         else
-            backend.activate(row.data.id)
+            openTile(row.data)
     }
     function activateSelected() {
-        if (expanded && selected < rows.length)
+        if (panelItem !== null) {
+            if (panelItem.action !== "")
+                backend.activate(panelItem.id)
+        } else if (expanded && selected < rows.length)
             activate(rows[selected])
         else if (featured.id !== undefined)
             backend.activate(featured.id)
@@ -138,13 +172,24 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
     Shortcut { sequence: "Down"; onActivated: win.select(win.step(1)) }
     Shortcut { sequence: "Up"; onActivated: win.select(win.step(-1)) }
-    Shortcut { sequence: "Right"; onActivated: win.select(win.rightToLeft ? -1 : 1) }
-    Shortcut { sequence: "Left"; onActivated: win.select(win.rightToLeft ? 1 : -1) }
+    Shortcut {
+        sequence: "Right"
+        onActivated: win.panelItem !== null ? win.monthOffset += (win.rightToLeft ? -1 : 1)
+                                            : win.select(win.rightToLeft ? -1 : 1)
+    }
+    Shortcut {
+        sequence: "Left"
+        onActivated: win.panelItem !== null ? win.monthOffset -= (win.rightToLeft ? -1 : 1)
+                                            : win.select(win.rightToLeft ? 1 : -1)
+    }
     Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
-    Shortcut { sequences: ["Delete", "Backspace"]; onActivated: win.dismissSelected() }
+    Shortcut {
+        sequences: ["Delete", "Backspace"]
+        onActivated: win.panelItem !== null ? win.closePanel() : win.dismissSelected()
+    }
     Shortcut { sequence: "C"; onActivated: notifications.dismissAll() }
     Shortcut { sequence: "D"; onActivated: notifications.doNotDisturb = !notifications.doNotDisturb }
-    Shortcut { sequence: "Escape"; onActivated: win.collapse() }
+    Shortcut { sequence: "Escape"; onActivated: win.back() }
     Shortcut { sequence: "O"; onActivated: backend.openPluginDirectory() }
     Shortcut { sequence: "R"; onActivated: backend.reload() }
 
@@ -180,10 +225,11 @@ ApplicationWindow {
 
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
-            readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth) : compactWidth
+            readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth)
+                : win.splashing ? 380 : compactWidth
             readonly property real targetHeight: win.expanded
                 ? Math.min(win.height, content.implicitHeight + 20)
-                : compactHeight
+                : win.splashing ? 100 : compactHeight
 
             width: targetWidth
             height: targetHeight
@@ -211,7 +257,7 @@ ApplicationWindow {
                 objectName: "compact"
                 anchors.centerIn: parent
                 spacing: 9
-                opacity: win.expanded ? 0 : 1
+                opacity: win.expanded || win.splashing ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 120 } }
 
@@ -271,7 +317,7 @@ ApplicationWindow {
 
             // Its progress, along the bottom of the capsule.
             Rectangle {
-                visible: !win.expanded && (win.featured.progress ?? -1) >= 0
+                visible: !win.expanded && !win.splashing && (win.featured.progress ?? -1) >= 0
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 2
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -284,6 +330,71 @@ ApplicationWindow {
                     height: parent.height
                     radius: 1
                     color: win.featured.id !== undefined ? win.tint(win.featured) : theme.accent
+                }
+            }
+
+            // A splash: one plugin, big, the way a phone shows its charger.
+            RowLayout {
+                id: splashView
+                objectName: "splash"
+                anchors.fill: parent
+                anchors.leftMargin: 30
+                anchors.rightMargin: 34
+                spacing: 20
+                opacity: win.splashing ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                Label {
+                    id: splashGlyph
+                    textFormat: Text.PlainText
+                    text: win.splash.id !== undefined ? (win.glyph(win.splash) || "•") : ""
+                    color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                    font.pixelSize: 52
+                    // It arrives with a little bounce.
+                    SequentialAnimation on scale {
+                        running: win.splashing
+                        NumberAnimation { from: 0.4; to: 1.12; duration: 260; easing.type: Easing.OutCubic }
+                        NumberAnimation { to: 1; duration: 160; easing.type: Easing.InOutQuad }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Label {
+                        objectName: "splashText"
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: win.splash.id !== undefined ? win.headline(win.splash) : ""
+                        font.pixelSize: 26
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: win.splash.id !== undefined ? win.splash.detail : ""
+                        opacity: 0.7
+                        font.pixelSize: 13
+                    }
+                    Rectangle {
+                        visible: (win.splash.progress ?? -1) >= 0
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        implicitHeight: 6
+                        radius: 3
+                        color: Qt.alpha(theme.foreground, 0.15)
+                        Rectangle {
+                            x: win.rightToLeft ? parent.width - width : 0
+                            width: parent.width * Math.max(0, Math.min(1, win.splash.progress ?? 0))
+                            height: parent.height
+                            radius: 3
+                            color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                            Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                        }
+                    }
                 }
             }
 
@@ -307,7 +418,7 @@ ApplicationWindow {
 
                     // The notifications, as cards: they are there to be read.
                     Repeater {
-                        model: win.rows.filter(row => row.kind === "note")
+                        model: win.panelItem !== null ? [] : win.rows.filter(row => row.kind === "note")
                         delegate: Loader {
                             id: row
                             required property var modelData
@@ -323,7 +434,7 @@ ApplicationWindow {
                     GridLayout {
                         id: tiles
                         objectName: "tiles"
-                        visible: win.banner === null && win.tileItems.length > 0
+                        visible: win.banner === null && win.panelItem === null && win.tileItems.length > 0
                         Layout.fillWidth: true
                         Layout.topMargin: win.notes.length > 0 ? 6 : 0
                         columns: 4
@@ -347,11 +458,13 @@ ApplicationWindow {
                                 border.width: modelData.urgent || modelData.error !== "" ? 1 : 0
                                 border.color: win.tint(modelData)
 
-                                HoverHandler { onHoveredChanged: if (hovered) win.selected = tile.rowIndex }
+                                HoverHandler {
+                                    onHoveredChanged: if (hovered) { win.selected = tile.rowIndex; win.byKeyboard = false }
+                                }
                                 TapHandler {
                                     onTapped: {
                                         win.selected = tile.rowIndex
-                                        backend.activate(tile.modelData.id)
+                                        win.openTile(tile.modelData)
                                     }
                                 }
 
@@ -405,7 +518,7 @@ ApplicationWindow {
                     // The switches: small round buttons, lit while on.
                     Flow {
                         objectName: "switches"
-                        visible: win.banner === null && win.switches.length > 0
+                        visible: win.banner === null && win.panelItem === null && win.switches.length > 0
                         Layout.fillWidth: true
                         Layout.topMargin: 2
                         spacing: 6
@@ -446,6 +559,79 @@ ApplicationWindow {
                         }
                     }
 
+                    // A plugin's panel, in place of the tiles.
+                    ColumnLayout {
+                        id: panel
+                        objectName: "panel"
+                        visible: win.panelItem !== null
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ToolButton {
+                                objectName: "back"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                text: win.rightToLeft ? "›" : "‹"
+                                font.pixelSize: 20
+                                onClicked: win.closePanel()
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                text: win.panelItem !== null ? win.glyph(win.panelItem) : ""
+                                color: win.panelItem !== null ? win.tint(win.panelItem) : theme.accent
+                                font.pixelSize: 18
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: win.panelItem !== null ? win.headline(win.panelItem) : ""
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: text !== ""
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: win.panelItem !== null ? win.panelItem.detail : ""
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                        }
+
+                        Loader {
+                            id: panelBody
+                            Layout.fillWidth: true
+                            active: win.panelItem !== null
+                            sourceComponent: win.panelItem === null ? null
+                                : win.panelItem.panel.kind === "month" ? monthPanel : rowsPanel
+                            Binding { target: panelBody.item; property: "item_"; value: win.panelItem; when: panelBody.item !== null }
+                        }
+
+                        Button {
+                            objectName: "panelAction"
+                            visible: win.panelItem !== null && win.panelItem.action !== ""
+                            Layout.alignment: Qt.AlignRight
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            font.pixelSize: 12
+                            font.capitalization: Font.MixedCase
+                            text: win.panelItem !== null ? win.panelItem.action : ""
+                            onClicked: backend.activate(win.panelItem.id)
+                        }
+                    }
+
                     // What the chosen tile says in full.
                     Label {
                         objectName: "tileDetail"
@@ -453,7 +639,7 @@ ApplicationWindow {
                             const row = win.rows[win.selected]
                             return row && row.kind === "plugin" ? row.data : null
                         }
-                        visible: tiles.visible || win.switches.length > 0 && win.banner === null
+                        visible: tiles.visible || win.switches.length > 0 && win.banner === null && win.panelItem === null
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
                         Layout.rightMargin: 4
@@ -493,7 +679,7 @@ ApplicationWindow {
                     // Do Not Disturb, and clearing the notifications.
                     RowLayout {
                         objectName: "footer"
-                        visible: win.banner === null
+                        visible: win.banner === null && win.panelItem === null
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         spacing: 8
@@ -536,13 +722,22 @@ ApplicationWindow {
             property var data_: ({})
             property int index_: 0
             objectName: "note"
-            implicitHeight: noteLayout.implicitHeight + 16
+            // One line until the pointer rests on it, or the arrows choose it;
+            // a critical one is always whole.
+            readonly property bool open: data_.critical === true || noteHover.hovered
+                || (index_ === win.selected && win.byKeyboard)
+            implicitHeight: noteLayout.implicitHeight + (open ? 16 : 12)
+            Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            clip: true
             radius: Math.min(6, theme.radius)
             color: index_ === win.selected ? theme.colors.selection : "transparent"
             border.width: data_.critical ? 1 : 0
             border.color: theme.colors.red
 
-            HoverHandler { onHoveredChanged: if (hovered) win.selected = note.index_ }
+            HoverHandler {
+                id: noteHover
+                onHoveredChanged: if (hovered) { win.selected = note.index_; win.byKeyboard = false }
+            }
             TapHandler { onTapped: notifications.activate(note.data_.id) }
 
             RowLayout {
@@ -550,13 +745,13 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 12
+                anchors.margins: note.open ? 8 : 6
+                spacing: note.open ? 12 : 10
 
                 Item {
                     Layout.alignment: Qt.AlignTop
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
+                    Layout.preferredWidth: note.open ? 32 : 20
+                    Layout.preferredHeight: note.open ? 32 : 20
                     Image {
                         id: picture
                         anchors.fill: parent
@@ -572,7 +767,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         text: note.data_.glyph || ""
                         color: note.data_.critical ? theme.colors.red : theme.accent
-                        font.pixelSize: 20
+                        font.pixelSize: note.open ? 20 : 14
                     }
                 }
                 ColumnLayout {
@@ -582,11 +777,32 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Label {
                             Layout.fillWidth: true
+                            visible: note.open
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             text: note.data_.appName || ""
                             opacity: 0.6
                             font.pixelSize: 11
+                        }
+                        // Closed: the title, and as much of the body as fits.
+                        Label {
+                            objectName: "noteLine"
+                            visible: !note.open
+                            Layout.maximumWidth: Math.max(80, noteLayout.width * 0.55)
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: note.data_.summary || note.data_.appName || ""
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+                        Label {
+                            visible: !note.open
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: (note.data_.body || "").replace(/\s+/g, " ")
+                            opacity: 0.6
+                            font.pixelSize: 12
                         }
                         Label {
                             textFormat: Text.PlainText
@@ -606,9 +822,9 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        visible: text !== ""
+                        visible: note.open && text !== ""
                         wrapMode: Text.Wrap
-                        maximumLineCount: 2
+                        maximumLineCount: 3
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: note.data_.summary || ""
@@ -617,9 +833,9 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        visible: text !== ""
+                        visible: note.open && text !== ""
                         wrapMode: Text.Wrap
-                        maximumLineCount: 4
+                        maximumLineCount: 12
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: note.data_.body || ""
@@ -628,7 +844,7 @@ ApplicationWindow {
                     }
                     Flow {
                         Layout.fillWidth: true
-                        visible: (note.data_.buttons || []).length > 0
+                        visible: note.open && (note.data_.buttons || []).length > 0
                         spacing: 6
                         Repeater {
                             model: note.data_.buttons || []
@@ -649,6 +865,214 @@ ApplicationWindow {
             }
         }
     }
+
+    // A month: the days of the week as the locale starts them, today ringed,
+    // and a dot under each day the plugin marked.
+    Component {
+        id: monthPanel
+
+        ColumnLayout {
+            id: month
+            property var item_: ({})
+            objectName: "month"
+            spacing: 4
+
+            // "Today" moves on at midnight even if nothing else changes.
+            property date now: new Date()
+            Timer { interval: 60000; running: true; repeat: true; onTriggered: month.now = new Date() }
+
+            readonly property date first: new Date(now.getFullYear(), now.getMonth() + win.monthOffset, 1)
+            readonly property var marks: (item_ && item_.panel && item_.panel.marks) || []
+            // How many days of the month before sit in front of the 1st.
+            readonly property int lead: (first.getDay() - Qt.locale().firstDayOfWeek % 7 + 7) % 7
+            readonly property int days: new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+
+            // The language is an argument only so a switch writes them again.
+            function title(first, language) {
+                const name = Qt.locale().standaloneMonthName(first.getMonth(), Locale.LongFormat)
+                return name.charAt(0).toLocaleUpperCase() + name.slice(1) + " " + first.getFullYear()
+            }
+            function weekday(column, language) {
+                return Qt.locale().dayName((Qt.locale().firstDayOfWeek + column) % 7, Locale.NarrowFormat)
+            }
+            function key(day) {
+                return day.getFullYear() + "-" + String(day.getMonth() + 1).padStart(2, "0")
+                    + "-" + String(day.getDate()).padStart(2, "0")
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                ToolButton {
+                    objectName: "previousMonth"
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    implicitWidth: 34
+                    implicitHeight: 30
+                    text: win.rightToLeft ? "›" : "‹"
+                    onClicked: win.monthOffset -= 1
+                }
+                Label {
+                    objectName: "monthName"
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                    text: month.title(month.first, translator.language)
+                    font.pixelSize: 13
+                    font.bold: true
+                    // Clicking the month's name comes back to this one.
+                    TapHandler { onTapped: win.monthOffset = 0 }
+                }
+                ToolButton {
+                    objectName: "nextMonth"
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    implicitWidth: 34
+                    implicitHeight: 30
+                    text: win.rightToLeft ? "‹" : "›"
+                    onClicked: win.monthOffset += 1
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 7
+                rowSpacing: 2
+                columnSpacing: 2
+
+                Repeater {
+                    model: 7
+                    delegate: Label {
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        text: month.weekday(index, translator.language)
+                        opacity: 0.5
+                        font.pixelSize: 11
+                    }
+                }
+                Repeater {
+                    model: 42
+                    delegate: Item {
+                        id: cell
+                        required property int index
+                        readonly property date day: new Date(month.first.getFullYear(), month.first.getMonth(),
+                                                             1 - month.lead + index)
+                        readonly property bool inMonth: day.getMonth() === month.first.getMonth()
+                        readonly property bool today: month.key(day) === month.key(month.now)
+                        // The sixth week only when the month reaches it.
+                        visible: index < 35 || month.lead + month.days > 35
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 30
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 28
+                            height: 28
+                            radius: 14
+                            color: cell.today ? theme.accent : "transparent"
+                        }
+                        Label {
+                            anchors.centerIn: parent
+                            textFormat: Text.PlainText
+                            text: cell.day.getDate().toLocaleString(Qt.locale(), 'f', 0)
+                            color: cell.today ? theme.accentForeground : theme.foreground
+                            opacity: cell.inMonth ? 1 : 0.3
+                            font.pixelSize: 12
+                            font.bold: cell.today
+                        }
+                        Rectangle {
+                            visible: month.marks.indexOf(month.key(cell.day)) >= 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 1
+                            width: 4
+                            height: 4
+                            radius: 2
+                            color: cell.today ? theme.accentForeground : theme.accent
+                            opacity: cell.inMonth ? 1 : 0.4
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Rows a plugin lists: the next events, the days ahead, each limit.
+    Component {
+        id: rowsPanel
+
+        ColumnLayout {
+            id: rowsBody
+            property var item_: ({})
+            objectName: "rows"
+            spacing: 2
+
+            Repeater {
+                model: (rowsBody.item_ && rowsBody.item_.panel && rowsBody.item_.panel.rows) || []
+                delegate: Rectangle {
+                    id: panelRow
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    implicitHeight: rowLayout.implicitHeight + 12
+                    radius: Math.min(6, theme.radius)
+                    color: modelData.clickable && rowHover.hovered ? theme.colors.selection : "transparent"
+
+                    HoverHandler {
+                        id: rowHover
+                        cursorShape: panelRow.modelData.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    }
+                    TapHandler {
+                        enabled: panelRow.modelData.clickable
+                        onTapped: backend.activateRow(rowsBody.item_.id, panelRow.index)
+                    }
+
+                    RowLayout {
+                        id: rowLayout
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 10
+                        Label {
+                            Layout.preferredWidth: 22
+                            horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
+                            text: panelRow.modelData.icon
+                            color: theme.accent
+                            font.pixelSize: 16
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Label {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: panelRow.modelData.text
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: panelRow.modelData.detail
+                                opacity: 0.6
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     Popup {
         id: help

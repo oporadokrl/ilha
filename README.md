@@ -46,6 +46,12 @@ A plugin is any executable in `~/.config/ilha/plugins/`, in any language. The is
 
 A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it, writes `click` to its stdin. A bash plugin that reads clicks in a loop sent to the background has to hand it stdin by name (`exec 3<&0` … `done <&3 &`): bash gives a background job `/dev/null` otherwise. The folder is watched: a plugin added, edited, or deleted is started, restarted, or stopped at once. A plugin that exits with an error is shown with the last line it wrote to stderr; one that exits cleanly keeps what it last said.
 
+A line can carry a panel that opens in the island when its tile is clicked, instead of the click going to the plugin: `"panel": "month"` is a month calendar (with a dot on each day listed in `"marks"`, as `YYYY-MM-DD`), and `"panel": [{"icon", "text", "detail", "click"}, ...]` lists up to twelve rows; a row with `"click": true` writes `click N` (counting from 0) to the plugin. `"action"` names a button at the foot of the panel that writes `click`. The examples use them: `clock` shows the month with the calendar's events marked, `calendar` the next two weeks, `weather` five days, `agents` every limit.
+
+`"splash": true` (or a number of seconds, up to 15) takes the whole island for a moment, big, as a phone shows its charger: `battery` does it when the charger goes in. A click opens the island and ends it; a notification goes first.
+
+Notifications show as one line, the title and as much of the body as fits, and open in full while the pointer rests on one or the arrows choose it; a critical one is always whole.
+
 A line with `"switch": true` is a control rather than a status: it shows as a small round button under the tiles, lit while `"on": true`, never comes to the front, and appears in the small island only while on. Its click is the plugin's to act on, as any other.
 
 Plugins should wait on events rather than poll: `pactl subscribe`, `upower --monitor`, `nmcli monitor`, `playerctl --follow`, `dbus-monitor`, `inotifywait` on the files a state lives in. Each runs in its own process group, which is stopped with the island. Two examples have nothing to wait on and check on a schedule: `weather`, and the night light, recording and passwordless parts of `indicators` (every five seconds).

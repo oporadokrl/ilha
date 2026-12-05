@@ -1,13 +1,18 @@
 #!/bin/bash
 # The battery: always in the list, in front for a moment when the charger
-# goes in or out, and urgent when it is nearly empty.
+# goes out, and urgent when it is nearly empty. When the charger goes in it
+# takes the whole island a few seconds, big and green, as a phone does.
 # Waits on UPower's events through `upower --monitor`; it never polls.
 command -v upower >/dev/null || { echo "battery: upower isn't installed" >&2; exit 1; }
 device=$(upower -e | grep -m1 battery_) || exit 0 # No battery, nothing to say.
 
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+charging() { [[ $1 == charging || $1 == fully-charged || $1 == pending-charge ]]; }
+
 last="" laststate=""
 report() {
-  local info percent state time icon urgent=false flash=false
+  local info percent state time icon urgent=false flash=false splash=false color="" detail
   info=$(upower -i "$device")
   percent=$(awk '/percentage:/ { gsub("%", "", $2); printf "%d", $2 }' <<<"$info")
   state=$(awk '/state:/ { print $2 }' <<<"$info")
@@ -21,14 +26,27 @@ report() {
   else icon=$''
   fi
   [[ $state == discharging ]] && ((percent <= 10)) && urgent=true
-  [[ -n $laststate && $state != "$laststate" ]] && flash=true
+  detail=$time
+  if charging "$state"; then
+    color=green
+    if [[ $state == fully-charged ]]; then detail=$(t "Charged" "Carregada")
+    else detail="$(t Charging Carregando)${time:+ · $time}"; fi
+  fi
+  if [[ -n $laststate && $state != "$laststate" ]]; then
+    # The charger going in: the whole island. Coming out: in front a moment.
+    if charging "$state" && ! charging "$laststate"; then splash=true; else flash=true; fi
+  fi
   laststate=$state
   local line
-  line=$(printf '{"icon": "%s", "text": "%s%%", "detail": "%s", "progress": %s, "urgent": %s, "flash": %s, "priority": -5}' \
-    "$icon" "$percent" "$time" "$(awk -v p="$percent" 'BEGIN { print p / 100 }')" "$urgent" "$flash")
+  line=$(jq -nc --arg icon "$icon" --arg text "$percent%" --arg detail "$detail" --arg color "$color" \
+    --argjson progress "$(awk -v p="$percent" 'BEGIN { print p / 100 }')" --argjson urgent $urgent \
+    '{icon: $icon, text: $text, detail: $detail, color: $color, progress: $progress, urgent: $urgent, priority: -5}')
   [[ $line == "$last" ]] && return
   last=$line
-  echo "$line"
+  # The splash and the flash stay out of what is compared, as moments.
+  if [[ $splash == true ]]; then jq -c '.splash = 4' <<<"$line"
+  elif [[ $flash == true ]]; then jq -c '.flash = true' <<<"$line"
+  else echo "$line"; fi
 }
 
 report

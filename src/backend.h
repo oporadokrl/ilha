@@ -18,7 +18,7 @@
 // A plugin is any executable in the plugins folder. It runs for as long as
 // the island does, and prints one line on stdout whenever its status changes:
 // a JSON object (text, icon, detail, progress, urgent, priority, color,
-// timeout, flash, always, switch, on), or plain text. An empty line or an empty text hides it.
+// timeout, flash, splash, always, switch, on, panel, marks, action), or plain text. An empty line or an empty text hides it.
 // Clicking it writes "click" to its stdin. Nothing here polls: plugins wait
 // on their own events, and the folder is watched for plugins coming and going.
 //
@@ -29,6 +29,9 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
     Q_PROPERTY(QVariantMap featured READ featured NOTIFY itemsChanged)
     Q_PROPERTY(QString pluginDirectory READ pluginDirectory CONSTANT)
+    // The plugin that asked for the whole island for a moment ("splash"): the
+    // charger going in, say. Empty when none.
+    Q_PROPERTY(QVariantMap splash READ splash NOTIFY splashChanged)
 
 public:
     // An empty directory means ~/.config/ilha/plugins. When the folder doesn't
@@ -38,13 +41,18 @@ public:
 
     QVariantList items() const;
     QVariantMap featured() const;
+    QVariantMap splash() const;
     QString pluginDirectory() const { return m_directory; }
 
     // Clicking a plugin: "click" on its stdin.
     Q_INVOKABLE void activate(const QString &id);
+    // A row of its panel that asked for clicks.
+    Q_INVOKABLE void activateRow(const QString &id, int row);
     // Restarts every plugin, as after editing one.
     Q_INVOKABLE void reload();
     Q_INVOKABLE void openPluginDirectory() const;
+    // A click or Escape ends a splash early.
+    Q_INVOKABLE void endSplash();
 
     // A status from outside, through the socket or a test.
     void push(const QString &id, const QByteArray &line);
@@ -59,6 +67,7 @@ public:
 
 signals:
     void itemsChanged();
+    void splashChanged();
     // A second launch asks the running island to open.
     void showRequested();
 
@@ -93,5 +102,7 @@ private:
     QTimer m_rescan;
     QLocalServer m_server;
     qint64 m_counter = 0;
+    QString m_splash;
+    QTimer m_splashTimer;
     std::function<QByteArray(const QByteArray &)> m_commands;
 };

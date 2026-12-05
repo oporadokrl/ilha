@@ -25,11 +25,16 @@ lead=15 # minutes before an event that it comes to the front
 [[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
-# Clicks: the link of whatever is shown.
+# Clicks: the link of whatever is shown, or "click N" for the panel's row N.
 exec 3<&0
 while read -r line; do
-  [[ $line == click ]] || continue
-  url=$(cat "$runtime/url" 2>/dev/null)
+  if [[ $line == click ]]; then
+    url=$(cat "$runtime/url" 2>/dev/null)
+  elif [[ $line =~ ^click\ ([0-9]{1,2})$ ]]; then
+    url=$(sed -n "$((BASH_REMATCH[1] + 1))p" "$runtime/urls" 2>/dev/null)
+  else
+    continue
+  fi
   # Only a web link, never anything a shell or a handler could read as more.
   [[ $url =~ ^https://[A-Za-z0-9.-]+(/[^[:space:]\"\'\<\>\`]*)?$ ]] && setsid xdg-open "$url" >/dev/null 2>&1 &
 done <&3 &
@@ -43,7 +48,7 @@ local_offset() {
 # The events that matter now, as one JSON object: what is on, what is next,
 # today's all-day ones, and every reminder due in the next day.
 upcoming() {
-  jq -c --argjson now "$1" --argjson local "$(local_offset)" --arg today "$(date +%F)" '
+  jq -c --argjson now "$1" --argjson local "$(local_offset)" --arg today "$(date +%F)" --arg week "$(date -d '+14 days' +%F)" '
     def epoch:
       (capture("^(?<d>[0-9-]{10}T[0-9:]{8})(?:\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:[0-9]{2})?$") // null) as $m
       | if $m == null then null
@@ -59,6 +64,11 @@ upcoming() {
         current: ([$timed[] | select(.s <= $now and $now < .e)] | sort_by(.s) | last),
         next: ([$timed[] | select(.s > $now)] | sort_by(.s) | first),
         allDay: ([.events[]? | select(.allDay and .dateKey == $today) | .title] | first),
+        # The two weeks ahead, for the panel: what runs now, then what comes.
+        week: ([$timed[] | select(.e > $now and .s < $now + 14 * 86400) | {title, s, location, url: link, allDay: false}]
+               + [.events[]? | select(.allDay and .dateKey >= $today and .dateKey <= $week)
+                  | {title, s: (.dateKey + "T00:00:00Z" | fromdateiso8601 - $local), location, url: link, allDay: true}]
+               | sort_by(.s) | .[0:10]),
         reminders: [$timed[] | select(.s > $now and .s - $now < 86400)
           | . as $ev
           | ((.reminders // []) + (if (.meetingUrl // "") != "" then [10] else [] end) | unique)[]
@@ -146,6 +156,17 @@ report() {
     local all_day
     all_day=$(jq -r '.allDay // empty' <<<"$data")
     [[ -n $all_day ]] && line=$(jq -nc --arg text "$all_day" --arg detail "$(t "All day" "Dia inteiro")" '{icon: "", text: $text, detail: $detail, priority: -12}')
+    # Nothing with a time in the next two weeks: the next whole-day one, a holiday say.
+    if [[ -z $line ]]; then
+      local ahead ahead_s
+      ahead=$(jq -c '[.week[]? | select(.allDay)] | first // empty' <<<"$data")
+      if [[ -n $ahead ]]; then
+        ahead_s=$(jq -r .s <<<"$ahead")
+        line=$(jq -nc --arg icon "" --arg text "$(jq -r .title <<<"$ahead")" \
+          --arg detail "$(date -d "@$ahead_s" '+%A, %-d %b') · $(t "All day" "Dia inteiro")" \
+          '{icon: $icon, text: $text, detail: $detail, priority: -12}')
+      fi
+    fi
   fi
   # Next: the moment the next one comes to the front, or starts.
   if ((next_start > 0)); then
@@ -154,6 +175,27 @@ report() {
     ((until_next > 0 && until_next < wake)) && wake=$until_next
   fi
   printf '%s' "$url" >"$runtime/url"
+  # The panel: the week ahead, each row with its link to click.
+  if [[ -n $line ]]; then
+    local panel="[]" urls="" item row_title row_s row_all row_where row_url when
+    while read -r item; do
+      [[ -z $item ]] && continue
+      row_title=$(jq -r .title <<<"$item"); row_s=$(jq -r .s <<<"$item"); row_all=$(jq -r .allDay <<<"$item")
+      row_where=$(jq -r '.location // ""' <<<"$item"); row_url=$(jq -r '.url // ""' <<<"$item")
+      if [[ $(date -d "@$row_s" +%F) == "$(date +%F)" ]]; then when=$(t Today Hoje)
+      elif [[ $(date -d "@$row_s" +%F) == "$(date -d tomorrow +%F)" ]]; then when=$(t Tomorrow Amanhã)
+      else when=$(date -d "@$row_s" '+%a %-d %b'); fi
+      if [[ $row_all == true ]]; then when="$when · $(t "All day" "Dia inteiro")"; else when="$when · $(hhmm "$row_s")"; fi
+      [[ -n $row_where ]] && when="$when · $row_where"
+      panel=$(jq -c --arg text "$row_title" --arg detail "$when" --argjson click "$([[ $row_url =~ ^https:// ]] && echo true || echo false)" \
+        '. + [{icon: "\uf073", text: $text, detail: $detail, click: $click}]' <<<"$panel")
+      urls+="$row_url"$'\n'
+    done < <(jq -c '.week[]?' <<<"$data")
+    printf '%s' "$urls" >"$runtime/urls"
+    local action=""
+    [[ $url =~ ^https:// ]] && action=$(t "Open link" "Abrir link")
+    line=$(jq -c --argjson panel "$panel" --arg action "$action" '. + {panel: $panel, action: $action}' <<<"$line")
+  fi
   sleep_for=$((wake < 1 ? 1 : wake))
   [[ $line == "$last" ]] && return
   last=$line
