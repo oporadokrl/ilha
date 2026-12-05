@@ -617,6 +617,15 @@ ApplicationWindow {
                                 : win.panelItem.panel.kind === "month" ? monthPanel : rowsPanel
                             Binding { target: panelBody.item; property: "item_"; value: win.panelItem; when: panelBody.item !== null }
                         }
+                        // Under a month, its rows: the events ahead.
+                        Loader {
+                            id: panelRows
+                            Layout.fillWidth: true
+                            active: win.panelItem !== null && win.panelItem.panel.kind === "month"
+                                && (win.panelItem.panel.rows || []).length > 0
+                            sourceComponent: rowsPanel
+                            Binding { target: panelRows.item; property: "item_"; value: win.panelItem; when: panelRows.item !== null }
+                        }
 
                         Button {
                             objectName: "panelAction"

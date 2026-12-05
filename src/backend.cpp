@@ -342,24 +342,11 @@ bool Backend::visible(const Plugin &plugin) const {
     return !plugin.error.isEmpty() || !plugin.state.value("text").toString().isEmpty();
 }
 
-// What opens when its tile is clicked: a month ("month", with the days that
-// have something marked), or up to a dozen rows of icon, text and detail.
-// Anything else is no panel, and a click goes straight to the plugin.
-static QVariantMap panelOf(const QVariantMap &state) {
-    const QVariant panel = state.value("panel");
-    if (panel.typeId() == QMetaType::QString && panel.toString() == "month") {
-        QStringList marks;
-        static const QRegularExpression day("^\\d{4}-\\d{2}-\\d{2}$");
-        for (const QVariant &mark : state.value("marks").toList())
-            if (day.match(mark.toString()).hasMatch() && marks.size() < 400)
-                marks << mark.toString();
-        return {{"kind", "month"}, {"marks", marks}};
-    }
-    if (panel.typeId() != QMetaType::QVariantList)
-        return {};
+// Up to a dozen rows of icon, text and detail; a row without text is none.
+static QVariantList rowsOf(const QVariant &value) {
     QVariantList rows;
-    for (const QVariant &value : panel.toList()) {
-        const QVariantMap row = value.toMap();
+    for (const QVariant &entry : value.toList()) {
+        const QVariantMap row = entry.toMap();
         const QString text = row.value("text").toString().left(200);
         if (text.isEmpty())
             continue;
@@ -370,6 +357,25 @@ static QVariantMap panelOf(const QVariantMap &state) {
         if (rows.size() == 12)
             break;
     }
+    return rows;
+}
+
+// What opens when its tile is clicked: a month ("month", with the days that
+// have something marked, and rows under it from "rows"), or the rows alone.
+// Anything else is no panel, and a click goes straight to the plugin.
+static QVariantMap panelOf(const QVariantMap &state) {
+    const QVariant panel = state.value("panel");
+    if (panel.typeId() == QMetaType::QString && panel.toString() == "month") {
+        QStringList marks;
+        static const QRegularExpression day("^\\d{4}-\\d{2}-\\d{2}$");
+        for (const QVariant &mark : state.value("marks").toList())
+            if (day.match(mark.toString()).hasMatch() && marks.size() < 400)
+                marks << mark.toString();
+        return {{"kind", "month"}, {"marks", marks}, {"rows", rowsOf(state.value("rows"))}};
+    }
+    if (panel.typeId() != QMetaType::QVariantList)
+        return {};
+    const QVariantList rows = rowsOf(panel);
     if (rows.isEmpty())
         return {};
     return {{"kind", "rows"}, {"rows", rows}};

@@ -274,6 +274,12 @@ private slots:
         QCOMPARE(panel.value("kind").toString(), QString("month"));
         // Only real dates are marks.
         QCOMPARE(panel.value("marks").toStringList(), QStringList({"2026-12-25"}));
+        QVERIFY(panel.value("rows").toList().isEmpty());
+        // A month can have rows under it: the events ahead.
+        backend.push("clock", R"({"text": "12:00", "panel": "month", "rows": [{"text": "Lunch", "click": true}]})");
+        panel = backend.items().first().toMap().value("panel").toMap();
+        QCOMPARE(panel.value("rows").toList().size(), 1);
+        QVERIFY(panel.value("rows").toList().first().toMap().value("clickable").toBool());
 
         QJsonArray rows;
         for (int i = 0; i < 20; ++i)
