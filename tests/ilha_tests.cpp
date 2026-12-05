@@ -277,6 +277,10 @@ private slots:
         QVERIFY(!awake().value("on").toBool());
         backend.push("awake", R"({"text": "Staying awake", "switch": true, "on": true})");
         QVERIFY(awake().value("on").toBool());
+        QVERIFY(!awake().value("close").toBool());
+        // A button for what happens on the screen closes the island first.
+        backend.push("awake", R"({"text": "Record", "switch": true, "close": true})");
+        QVERIFY(awake().value("close").toBool());
         QCOMPARE(backend.featured().value("id").toString(), QString("clock"));
     }
 

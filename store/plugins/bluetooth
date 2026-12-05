@@ -1,0 +1,42 @@
+#!/bin/bash
+# Bluetooth, as a switch: lit while it is on. Click it to turn it on or off,
+# through Omarchy, which remembers it across restarts.
+# Waits on BlueZ's own signals on the system bus; it never polls.
+command -v omarchy-bluetooth-power >/dev/null || exit 0 # Not Omarchy: nothing to switch.
+command -v bluetoothctl >/dev/null || exit 0 # No Bluetooth.
+command -v dbus-monitor >/dev/null || { echo "bluetooth: dbus-monitor isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "bluetooth: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] && omarchy-bluetooth-power toggle >/dev/null 2>&1
+done <&3 &
+
+last=""
+report() {
+  local line
+  if ! bluetoothctl list 2>/dev/null | grep -q '^Controller'; then
+    line="" # no adapter: nothing to show
+  elif omarchy-bluetooth-power is-on >/dev/null 2>&1; then
+    line=$(jq -nc --arg icon $'\U000F00AF' --arg text Bluetooth \
+      --arg detail "$(t "On · click to turn off" "Ligado · clique para desligar")" \
+      '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
+  else
+    line=$(jq -nc --arg icon $'\U000F00B2' --arg text Bluetooth \
+      --arg detail "$(t "Off · click to turn on" "Desligado · clique para ligar")" \
+      '{icon: $icon, switch: true, on: false, text: $text, detail: $detail}')
+  fi
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+report
+dbus-monitor --system "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.bluez.Adapter1'" 2>/dev/null |
+  while read -r _; do
+    while read -r -t 0.3 _; do :; done
+    report
+  done

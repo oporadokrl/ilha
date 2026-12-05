@@ -413,6 +413,9 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     // A switch: a small round button under the tiles, lit while it is on.
     item["switch"] = plugin.state.value("switch").toBool();
     item["on"] = plugin.state.value("on").toBool();
+    // Clicking it closes the island first: for what happens on the screen
+    // under it, such as picking a region to record.
+    item["close"] = plugin.state.value("close").toBool();
     item["priority"] = plugin.state.value("priority").toInt();
     // It just asked to be seen: a flash, or a status that times out.
     item["fresh"] = plugin.flash != nullptr || plugin.timeout != nullptr;

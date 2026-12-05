@@ -100,6 +100,8 @@ ApplicationWindow {
             panelId = item.id
             pinned = true
         } else {
+            if (item.close)
+                collapse()
             backend.activate(item.id)
         }
     }
@@ -612,7 +614,7 @@ ApplicationWindow {
                                 TapHandler {
                                     onTapped: {
                                         win.selected = toggle.rowIndex
-                                        backend.activate(toggle.modelData.id)
+                                        win.openTile(toggle.modelData)
                                     }
                                 }
                                 Label {

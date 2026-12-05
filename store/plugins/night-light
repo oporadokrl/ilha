@@ -1,0 +1,50 @@
+#!/bin/bash
+# The night light, as a switch: lit while the screen is warmed. Click it to
+# turn it on or off.
+#
+# hyprsunset announces nothing, so this asks it every 5 seconds, and at once
+# after a click.
+command -v omarchy-toggle-nightlight >/dev/null || exit 0 # Not Omarchy: nothing to switch.
+command -v jq >/dev/null || { echo "night-light: jq isn't installed" >&2; exit 1; }
+every=5
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+# Omarchy reads anything under 6000K as on.
+lit() {
+  local temperature
+  temperature=$(hyprctl hyprsunset temperature 2>/dev/null) || return 1
+  [[ $temperature =~ ^[0-9]+$ ]] && ((temperature < 6000))
+}
+
+icon=$'\U000F0594'
+last=""
+report() {
+  local line
+  if lit; then
+    line=$(jq -nc --arg icon "$icon" --arg text "$(t "Night light" "Luz noturna")" \
+      --arg detail "$(t "On · click to turn off" "Ligada · clique para desligar")" \
+      '{icon: $icon, switch: true, on: true, color: "yellow", text: $text, detail: $detail}')
+  else
+    line=$(jq -nc --arg icon "$icon" --arg text "$(t "Night light" "Luz noturna")" \
+      --arg detail "$(t "Off · click to turn on" "Desligada · clique para ligar")" \
+      '{icon: $icon, switch: true, on: false, text: $text, detail: $detail}')
+  fi
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+report
+while true; do
+  if read -r -t "$every" line; then
+    if [[ $line == click ]]; then
+      omarchy-toggle-nightlight >/dev/null 2>&1
+      sleep 0.3
+    fi
+  elif (($? <= 128)); then
+    exit 0 # the island closed stdin
+  fi
+  report
+done

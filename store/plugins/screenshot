@@ -1,0 +1,17 @@
+#!/bin/bash
+# A screenshot, as a button beside the switches: the island closes, and
+# Omarchy's own capture takes over (pick a region, a window, or the screen).
+command -v omarchy-capture-screenshot >/dev/null || exit 0 # Not Omarchy: nothing to take.
+command -v jq >/dev/null || { echo "screenshot: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+jq -nc --arg icon $'\U000F0100' --arg text "$(t "Take a screenshot" "Capturar a tela")" \
+  --arg detail "$(t "Click to pick what to capture" "Clique para escolher o que capturar")" \
+  '{icon: $icon, switch: true, on: false, close: true, text: $text, detail: $detail}'
+
+while read -r line; do
+  [[ $line == click ]] || continue
+  (sleep 0.4; setsid omarchy-capture-screenshot >/dev/null 2>&1) &
+done

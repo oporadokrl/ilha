@@ -180,6 +180,81 @@
       },
       "sha256": "6a295a635a11799a6e0eaaa09b0ce909d3e954cd38816cf9e9efb4bb022f6aae",
       "size": 3126
+    },
+    {
+      "id": "screen-record",
+      "icon": "󰻂",
+      "file": "store/plugins/screen-record",
+      "name": {
+        "en": "Screen recording",
+        "pt-BR": "Gravar a tela"
+      },
+      "description": {
+        "en": "A button to record the screen, red while recording; click again to stop.",
+        "pt-BR": "Um botão para gravar a tela, vermelho enquanto grava; clique de novo para parar."
+      },
+      "sha256": "76b65210402dc0d6cf9fc5961da62d185a3559336b2e581c67623d3c4520a589",
+      "size": 1899
+    },
+    {
+      "id": "screenshot",
+      "icon": "󰄀",
+      "file": "store/plugins/screenshot",
+      "name": {
+        "en": "Screenshot",
+        "pt-BR": "Capturar a tela"
+      },
+      "description": {
+        "en": "A button that closes the island and takes a screenshot.",
+        "pt-BR": "Um botão que fecha a ilha e captura a tela."
+      },
+      "sha256": "5368e7ad60ea9ef0c82d1b291236909df145250b0a42ac1a3ebdf1790b86ce3b",
+      "size": 890
+    },
+    {
+      "id": "night-light",
+      "icon": "󰖔",
+      "file": "store/plugins/night-light",
+      "name": {
+        "en": "Night light",
+        "pt-BR": "Luz noturna"
+      },
+      "description": {
+        "en": "A button to warm the screen at night.",
+        "pt-BR": "Um botão para deixar a tela mais quente à noite."
+      },
+      "sha256": "ba8d91f33f344fb618719fd95472bd08628dd53c67d38c3e3892d0783ced7c48",
+      "size": 1655
+    },
+    {
+      "id": "microphone",
+      "icon": "󰍬",
+      "file": "store/plugins/microphone",
+      "name": {
+        "en": "Microphone",
+        "pt-BR": "Microfone"
+      },
+      "description": {
+        "en": "A button to mute the microphone, red while muted.",
+        "pt-BR": "Um botão para silenciar o microfone, vermelho enquanto mudo."
+      },
+      "sha256": "39c7d364db1c356169d8ffdc9d9798b4514c4ff6dcfa72aae9f3cb984ed950d6",
+      "size": 1844
+    },
+    {
+      "id": "bluetooth",
+      "icon": "󰂯",
+      "file": "store/plugins/bluetooth",
+      "name": {
+        "en": "Bluetooth",
+        "pt-BR": "Bluetooth"
+      },
+      "description": {
+        "en": "A button to turn Bluetooth on or off.",
+        "pt-BR": "Um botão para ligar ou desligar o Bluetooth."
+      },
+      "sha256": "280ea5c01b139cf0afe0cba3230c90f66fc73d5ffca2c158a274680a2d135b45",
+      "size": 1791
     }
   ]
 }

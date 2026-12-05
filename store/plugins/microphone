@@ -1,0 +1,47 @@
+#!/bin/bash
+# The microphone, as a switch: lit while it is on, red with a struck-through
+# microphone when muted. Click it to mute or unmute.
+# Waits on PipeWire's events through `pactl subscribe`; it never polls.
+command -v wpctl >/dev/null || { echo "microphone: wpctl isn't installed" >&2; exit 1; }
+command -v pactl >/dev/null || { echo "microphone: pactl isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "microphone: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  # Omarchy's own toggle also lights the laptop's mic-mute LED.
+  if command -v omarchy-audio-input-mute >/dev/null; then
+    omarchy-audio-input-mute >/dev/null 2>&1
+  else
+    wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+  fi
+done <&3 &
+
+last=""
+report() {
+  local state line
+  state=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || state=""
+  if [[ -z $state ]]; then
+    line=""
+  elif [[ $state == *MUTED* ]]; then
+    line=$(jq -nc --arg icon $'\U000F036D' --arg text "$(t "Microphone muted" "Microfone mudo")" \
+      --arg detail "$(t "Click to unmute" "Clique para ligar")" \
+      '{icon: $icon, switch: true, on: false, color: "red", text: $text, detail: $detail}')
+  else
+    line=$(jq -nc --arg icon $'\U000F036C' --arg text "$(t Microphone Microfone)" \
+      --arg detail "$(t "On · click to mute" "Ligado · clique para silenciar")" \
+      '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
+  fi
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+report
+pactl subscribe | while read -r event; do
+  [[ $event == *" on source "* || $event == *" on server "* ]] || continue
+  report
+done

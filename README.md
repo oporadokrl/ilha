@@ -137,6 +137,7 @@ done
 | `marks`, `rows` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), and rows to list under the month. |
 | `action` | A button at the foot of its panel. |
 | `switch`, `on` | Shows it as a small round button, lit while `on` is true, rather than as a tile. |
+| `close` | Clicking it closes the island first, for what happens on the screen under it (a screenshot, a recording). |
 
 A line that isn't JSON is shown as plain text.
 
@@ -165,6 +166,11 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |
 | `network` (store) | The Wi-Fi and its signal, or a cable; red when offline | Every connection, and open the network settings |
+| `screen-record` (store) | A switch to record the screen, red while recording | Pick a region and start, or stop |
+| `screenshot` (store) | A button for a screenshot | Close the island and pick what to capture |
+| `night-light` (store) | A switch for the night light | Turn it on or off |
+| `microphone` (store) | A switch for the microphone, red while muted | Mute or unmute |
+| `bluetooth` (store) | A switch for Bluetooth, when there is an adapter | Turn it on or off |
 | `system` (store) | How busy the processor is, and the memory in use | Memory, swap, load and uptime, and open btop |
 
 ## License

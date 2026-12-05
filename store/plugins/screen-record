@@ -1,0 +1,44 @@
+#!/bin/bash
+# Screen recording, as a switch: lit and red while recording. Click it to
+# pick a region and start, or to stop. Omarchy's recorder keeps its pid in a
+# file, watched here, so a recording started or stopped anywhere shows at once.
+command -v inotifywait >/dev/null || { echo "screen-record: inotifywait isn't installed" >&2; exit 1; }
+command -v omarchy-capture-screenrecording >/dev/null || exit 0 # Not Omarchy: nothing to switch.
+
+runtime=${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy}
+pid_file=$runtime/omarchy-screenrecord-pid
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+recording() { [[ -f $pid_file ]] && kill -0 "$(<"$pid_file")" 2>/dev/null; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  if recording; then
+    setsid omarchy-capture-screenrecording --stop-recording >/dev/null 2>&1 &
+  else
+    # The island closes first; give it a moment to be gone from the picture.
+    (sleep 0.4; setsid omarchy-capture-screenrecording >/dev/null 2>&1) &
+  fi
+done <&3 &
+
+icon=$'\U000F0EC2'
+last=""
+while true; do
+  if recording; then
+    line=$(jq -nc --arg icon "$icon" --arg text "$(t Recording Gravando)" \
+      --arg detail "$(t "Click to stop" "Clique para parar")" \
+      '{icon: $icon, switch: true, on: true, color: "red", text: $text, detail: $detail}')
+  else
+    line=$(jq -nc --arg icon "$icon" --arg text "$(t "Record the screen" "Gravar a tela")" \
+      --arg detail "$(t "Click to pick what to record" "Clique para escolher o que gravar")" \
+      '{icon: $icon, switch: true, on: false, close: true, text: $text, detail: $detail}')
+  fi
+  if [[ $line != "$last" ]]; then
+    last=$line
+    echo "$line"
+  fi
+  inotifywait -qq -e create,delete,moved_to,moved_from,close_write "$runtime" 2>/dev/null || sleep 5
+done
