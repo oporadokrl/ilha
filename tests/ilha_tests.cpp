@@ -1000,6 +1000,35 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("splashing").toBool());
 
+        // Opened by the pointer resting on it, the settings keep it open once
+        // used, and a list of choices that reaches past its edge doesn't close it.
+        QTest::mouseMove(window, island->mapToScene(QPointF(island->width() / 2, 10)).toPoint());
+        QTRY_VERIFY(window->property("expanded").toBool());
+        QVERIFY(!window->property("pinned").toBool());
+        auto *gear = item(window->contentItem(), "settingsButton");
+        QVERIFY(gear);
+        QTRY_VERIFY(gear->isVisible() && gear->width() > 0);
+        QTest::qWait(1000); // done growing, so the gear is where it ends up
+        QTest::mouseClick(window, Qt::LeftButton, {}, gear->mapToScene(QPointF(gear->width() / 2, gear->height() / 2)).toPoint());
+        QTRY_VERIFY(window->property("settingsOpen").toBool());
+        QVERIFY(window->property("pinned").toBool());
+        auto *alertTime = item(window->contentItem(), "alertTime");
+        QVERIFY(alertTime);
+        QTRY_VERIFY(alertTime->isVisible() && alertTime->width() > 0);
+        QTest::qWait(1000);
+        QTest::mouseClick(window, Qt::LeftButton, {}, alertTime->mapToScene(QPointF(alertTime->width() / 2, alertTime->height() / 2)).toPoint());
+        QTRY_VERIFY(window->property("choosing").toBool());
+        // The pointer leaves the island for the list: still open.
+        QTest::mouseMove(window, QPoint(2, window->height() - 2));
+        QTest::qWait(700);
+        QVERIFY(window->property("expanded").toBool());
+        QTest::keyClick(window, Qt::Key_Escape); // closes the list
+        QTRY_VERIFY(!window->property("choosing").toBool());
+        QVERIFY(window->property("expanded").toBool());
+        window->setProperty("settingsOpen", false);
+        QMetaObject::invokeMethod(window, "collapse");
+        QTRY_VERIFY(!window->property("expanded").toBool());
+
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());

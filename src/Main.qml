@@ -28,7 +28,10 @@ ApplicationWindow {
     // until Escape or a click elsewhere.
     property bool pinned: false
     property bool hoverOpen: false
-    readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null
+    // A list of choices open (in the settings) reaches past the island's
+    // edge: the pointer going down to it isn't the pointer leaving.
+    readonly property bool choosing: alertTime.popup.visible
+    readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null || choosing
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
     property bool byKeyboard: false
@@ -86,7 +89,8 @@ ApplicationWindow {
     }
     function closePanel() { panelId = ""; settingsOpen = false }
     function back() {
-        if (splashing) backend.endSplash()
+        if (choosing) alertTime.popup.close()
+        else if (splashing) backend.endSplash()
         else if (panelItem !== null || settingsOpen) closePanel()
         else collapse()
     }
@@ -741,7 +745,7 @@ ApplicationWindow {
                                 objectName: "compactBatterySwitch"
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.compactBattery
-                                onToggled: settings.compactBattery = checked
+                                onToggled: { win.pinned = true; settings.compactBattery = checked }
                             }
                         }
 
@@ -790,6 +794,14 @@ ApplicationWindow {
                                     return best
                                 }
                                 onActivated: index => settings.alertSeconds = seconds[index]
+                                // Choosing keeps the island open, as a click on it does.
+                                onPressedChanged: if (pressed) win.pinned = true
+                                // The list takes the keyboard while open, so Escape and
+                                // the arrows reach it rather than nothing.
+                                Connections {
+                                    target: alertTime.popup
+                                    function onOpened() { alertTime.popup.forceActiveFocus() }
+                                }
                             }
                         }
                     }
@@ -867,7 +879,9 @@ ApplicationWindow {
                             text: "\uf013"
                             font.pixelSize: 14
                             opacity: 0.7
-                            onClicked: { win.panelId = ""; win.settingsOpen = true }
+                            // Settings are worked with, not glanced at: it stays open
+                            // until Escape or a click elsewhere, not just while pointed at.
+                            onClicked: { win.pinned = true; win.panelId = ""; win.settingsOpen = true }
                             ToolTip.visible: hovered
                             ToolTip.delay: 600
                             ToolTip.text: qsTr("Settings")
