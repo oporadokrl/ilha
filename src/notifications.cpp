@@ -16,6 +16,20 @@
 
 namespace {
 
+// A browser's web notification starts with the site it came from, on a line
+// of its own and a blank line after it ("web.whatsapp.com\n\nHello"), which
+// only repeats what the picture and title already say. Chromium writes it so
+// when the server doesn't take hyperlinks; Firefox doesn't add it.
+QString withoutOrigin(const QString &body) {
+    static const QRegularExpression origin(
+        R"(^\s*(?:https?://)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?/?\s*\n\s*\n)");
+    const QRegularExpressionMatch match = origin.match(body);
+    if (!match.hasMatch())
+        return body;
+    const QString rest = body.mid(match.capturedLength()).trimmed();
+    return rest.isEmpty() ? body : rest;
+}
+
 const char *serviceName = "org.freedesktop.Notifications";
 const char *objectPath = "/org/freedesktop/Notifications";
 
@@ -225,7 +239,7 @@ uint Notifications::notify(const QString &appName, uint replacesId, const QStrin
         m_nextId = 1;
     entry.appName = bounded(appName, maxAppName);
     entry.summary = plainText(bounded(summary, maxSummary));
-    entry.body = plainText(bounded(body, maxBody));
+    entry.body = withoutOrigin(plainText(bounded(body, maxBody)));
     entry.time = QDateTime::currentMSecsSinceEpoch();
     entry.critical = hints.value("urgency").toInt() == 2;
     // One that set its own time, or says it's transient, is gone after its

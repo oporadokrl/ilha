@@ -503,6 +503,26 @@ private slots:
         QVERIFY(!store.available().isEmpty());
     }
 
+    // A browser's notification doesn't repeat the site it came from.
+    void aWebNotificationLeavesItsSiteOut() {
+        QTemporaryDir dir;
+        Notifications notifications(dir.path() + "/state");
+        auto bodyOf = [&](const QString &body) {
+            const uint id = notifications.notify("Chromium", 0, "", "Ana", body, {}, {}, -1);
+            for (const QVariant &note : notifications.list())
+                if (note.toMap().value("id").toUInt() == id)
+                    return note.toMap().value("body").toString();
+            return QString("missing");
+        };
+        QCOMPARE(bodyOf("web.whatsapp.com\n\nBom dia!"), QString("Bom dia!"));
+        QCOMPARE(bodyOf("https://calendar.google.com/\n\nStandup in 5 minutes"), QString("Standup in 5 minutes"));
+        QCOMPARE(bodyOf("localhost.test:8080\n\nBuilt"), QString("Built"));
+        // Text that only starts like an address keeps all of it.
+        QCOMPARE(bodyOf("example.com is down"), QString("example.com is down"));
+        QCOMPARE(bodyOf("Visit example.com\n\nNow"), QString("Visit example.com\n\nNow"));
+        QCOMPARE(bodyOf("web.whatsapp.com\n\n"), QString("web.whatsapp.com"));
+    }
+
     void aTimeoutHidesTheStatus() {
         QTemporaryDir dir;
         Backend backend(dir.path(), false);

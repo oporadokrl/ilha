@@ -1098,7 +1098,7 @@ ApplicationWindow {
             // a critical one is always whole.
             readonly property bool open: data_.critical === true || noteHover.hovered
                 || (index_ === win.selected && win.byKeyboard)
-            implicitHeight: noteLayout.implicitHeight + (open ? 16 : 12)
+            implicitHeight: noteLayout.implicitHeight + (open ? 16 : 8)
             Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             clip: true
             radius: Math.min(6, theme.radius)
@@ -1117,13 +1117,15 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: note.open ? 8 : 6
-                spacing: note.open ? 12 : 10
+                anchors.margins: note.open ? 8 : 4
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: note.open ? 12 : 8
 
                 Item {
                     Layout.alignment: Qt.AlignTop
-                    Layout.preferredWidth: note.open ? 32 : 20
-                    Layout.preferredHeight: note.open ? 32 : 20
+                    Layout.preferredWidth: note.open ? 32 : 18
+                    Layout.preferredHeight: note.open ? 32 : 18
                     Image {
                         id: picture
                         anchors.fill: parent
@@ -1164,7 +1166,7 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             text: note.data_.summary || note.data_.appName || ""
-                            font.pixelSize: 13
+                            font.pixelSize: 12
                             font.bold: true
                         }
                         Label {
@@ -1174,7 +1176,7 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                             text: (note.data_.body || "").replace(/\s+/g, " ")
                             opacity: 0.6
-                            font.pixelSize: 12
+                            font.pixelSize: 11
                         }
                         Label {
                             textFormat: Text.PlainText
