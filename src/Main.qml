@@ -62,11 +62,15 @@ ApplicationWindow {
             .concat(switches.map(item => ({ kind: "plugin", data: item })))
     // In the small island: the clock (and anything else that asks) as text,
     // the rest as icons.
-    readonly property var always: items.filter(item => item.always && item.id !== featured.id)
-    // A switch shows in the small island only while it is on.
-    readonly property var others: items.filter(item => !item.always && item.id !== featured.id
-                                                     && (!item.switch || item.on))
-
+    readonly property var always: items.filter(item => item.always)
+    // What the small island shows beside the time: the plugin in front, but
+    // only while something is happening there.
+    readonly property var news: featured.id !== undefined && !featured.always
+        && (featured.urgent || featured.fresh || featured.priority > 0 || featured.error !== "") ? featured : null
+    readonly property var battery: items.find(item => item.id === "battery") || null
+    // The settings view, in place of everything else while open.
+    property bool settingsOpen: false
+    readonly property bool overview: panelItem === null && !settingsOpen
     function expand() { pinned = true; backend.endSplash() }
     // The notifications key: a second press closes what the first opened.
     function toggle() { if (pinned) collapse(); else expand() }
@@ -80,14 +84,15 @@ ApplicationWindow {
             backend.activate(item.id)
         }
     }
-    function closePanel() { panelId = "" }
+    function closePanel() { panelId = ""; settingsOpen = false }
     function back() {
         if (splashing) backend.endSplash()
-        else if (panelItem !== null) closePanel()
+        else if (panelItem !== null || settingsOpen) closePanel()
         else collapse()
     }
     function collapse() {
         panelId = ""
+        settingsOpen = false
         byKeyboard = false
         pinned = false
         hoverOpen = false
@@ -185,13 +190,17 @@ ApplicationWindow {
     Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
     Shortcut {
         sequences: ["Delete", "Backspace"]
-        onActivated: win.panelItem !== null ? win.closePanel() : win.dismissSelected()
+        onActivated: !win.overview ? win.closePanel() : win.dismissSelected()
     }
     Shortcut { sequence: "C"; onActivated: notifications.dismissAll() }
     Shortcut { sequence: "D"; onActivated: notifications.doNotDisturb = !notifications.doNotDisturb }
     Shortcut { sequence: "Escape"; onActivated: win.back() }
     Shortcut { sequence: "O"; onActivated: backend.openPluginDirectory() }
     Shortcut { sequence: "R"; onActivated: backend.reload() }
+    Shortcut {
+        sequence: "S"
+        onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true }
+    }
 
     // The pointer has to rest on the island a moment before it opens, so
     // passing over the bar doesn't; and leaving it doesn't close it at once,
@@ -252,31 +261,46 @@ ApplicationWindow {
             }
 
             // Small: what matters most, the clock, and an icon for the rest.
+            // Small: the time; beside it, what is happening (music playing,
+            // an event about to start, something urgent), a dot while there
+            // are notifications, and the battery if the settings ask.
             RowLayout {
                 id: compact
                 objectName: "compact"
                 anchors.centerIn: parent
-                spacing: 9
+                spacing: 8
                 opacity: win.expanded || win.splashing ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 120 } }
 
+                Rectangle {
+                    objectName: "noteDot"
+                    visible: win.notes.length > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 7
+                    implicitHeight: 7
+                    radius: 3.5
+                    // Quieter while Do Not Disturb holds them back.
+                    color: notifications.doNotDisturb ? theme.colors.muted : theme.accent
+                }
                 Label {
-                    visible: text !== ""
+                    visible: win.news !== null
                     textFormat: Text.PlainText
-                    text: win.featured.id !== undefined ? win.glyph(win.featured) : ""
-                    color: win.featured.id !== undefined ? win.tint(win.featured) : theme.accent
+                    text: win.news !== null ? win.glyph(win.news) : ""
+                    color: win.news !== null ? win.tint(win.news) : theme.accent
                     font.pixelSize: 13
                 }
                 Label {
                     objectName: "headline"
-                    Layout.maximumWidth: 300
+                    visible: text !== ""
+                    Layout.maximumWidth: 260
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: win.featured.id !== undefined ? win.headline(win.featured) : qsTr("No plugins yet")
-                    color: win.featured.id !== undefined ? theme.foreground : theme.colors.muted
+                    text: win.news !== null ? win.headline(win.news)
+                        : win.items.length === 0 ? qsTr("No plugins yet") : ""
+                    color: win.news !== null ? theme.foreground : theme.colors.muted
                     font.pixelSize: 13
-                    font.bold: win.featured.id !== undefined
+                    font.bold: win.news !== null
                 }
                 Repeater {
                     model: win.always
@@ -287,37 +311,20 @@ ApplicationWindow {
                         font.pixelSize: 13
                     }
                 }
-                Repeater {
-                    model: win.others.slice(0, 6)
-                    delegate: Label {
-                        required property var modelData
-                        textFormat: Text.PlainText
-                        text: win.glyph(modelData) || "•"
-                        color: win.tint(modelData)
-                        opacity: 0.8
-                        font.pixelSize: 12
-                    }
-                }
                 Label {
-                    objectName: "noteCount"
-                    visible: win.notes.length > 0
+                    objectName: "compactBattery"
+                    visible: settings.compactBattery && win.battery !== null
                     textFormat: Text.PlainText
-                    text: " " + win.notes.length.toLocaleString(Qt.locale(), 'f', 0)
-                    color: theme.accent
-                    font.pixelSize: 12
-                }
-                Label {
-                    visible: notifications.doNotDisturb
-                    textFormat: Text.PlainText
-                    text: ""
-                    color: theme.colors.muted
-                    font.pixelSize: 12
+                    text: win.battery !== null ? win.glyph(win.battery) : ""
+                    color: win.battery !== null && (win.battery.urgent || win.battery.color !== "")
+                        ? win.tint(win.battery) : theme.foreground
+                    font.pixelSize: 17
                 }
             }
 
             // Its progress, along the bottom of the capsule.
             Rectangle {
-                visible: !win.expanded && !win.splashing && (win.featured.progress ?? -1) >= 0
+                visible: !win.expanded && !win.splashing && win.news !== null && (win.news.progress ?? -1) >= 0
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 2
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -326,10 +333,10 @@ ApplicationWindow {
                 radius: 1
                 color: theme.colors.selection
                 Rectangle {
-                    width: parent.width * Math.max(0, win.featured.progress ?? 0)
+                    width: parent.width * Math.max(0, win.news !== null ? win.news.progress : 0)
                     height: parent.height
                     radius: 1
-                    color: win.featured.id !== undefined ? win.tint(win.featured) : theme.accent
+                    color: win.news !== null ? win.tint(win.news) : theme.accent
                 }
             }
 
@@ -418,7 +425,7 @@ ApplicationWindow {
 
                     // The notifications, as cards: they are there to be read.
                     Repeater {
-                        model: win.panelItem !== null ? [] : win.rows.filter(row => row.kind === "note")
+                        model: !win.overview ? [] : win.rows.filter(row => row.kind === "note")
                         delegate: Loader {
                             id: row
                             required property var modelData
@@ -434,7 +441,7 @@ ApplicationWindow {
                     GridLayout {
                         id: tiles
                         objectName: "tiles"
-                        visible: win.banner === null && win.panelItem === null && win.tileItems.length > 0
+                        visible: win.banner === null && win.overview && win.tileItems.length > 0
                         Layout.fillWidth: true
                         Layout.topMargin: win.notes.length > 0 ? 6 : 0
                         columns: 4
@@ -518,7 +525,7 @@ ApplicationWindow {
                     // The switches: small round buttons, lit while on.
                     Flow {
                         objectName: "switches"
-                        visible: win.banner === null && win.panelItem === null && win.switches.length > 0
+                        visible: win.banner === null && win.overview && win.switches.length > 0
                         Layout.fillWidth: true
                         Layout.topMargin: 2
                         spacing: 6
@@ -641,6 +648,69 @@ ApplicationWindow {
                         }
                     }
 
+                    // The island's settings, in place of everything else.
+                    ColumnLayout {
+                        objectName: "settingsView"
+                        visible: win.settingsOpen && win.banner === null
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 6
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ToolButton {
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                text: win.rightToLeft ? "\u203a" : "\u2039"
+                                font.pixelSize: 20
+                                onClicked: win.closePanel()
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: qsTr("Settings")
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+                        }
+
+                        // One setting: the label and what it does, its switch.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Battery in the small island")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Shows the battery's icon beside the time while the island is closed.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "compactBatterySwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: settings.compactBattery
+                                onToggled: settings.compactBattery = checked
+                            }
+                        }
+                    }
+
                     // What the chosen tile says in full.
                     Label {
                         objectName: "tileDetail"
@@ -648,7 +718,7 @@ ApplicationWindow {
                             const row = win.rows[win.selected]
                             return row && row.kind === "plugin" ? row.data : null
                         }
-                        visible: tiles.visible || win.switches.length > 0 && win.banner === null && win.panelItem === null
+                        visible: tiles.visible || win.switches.length > 0 && win.banner === null && win.overview
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
                         Layout.rightMargin: 4
@@ -688,7 +758,7 @@ ApplicationWindow {
                     // Do Not Disturb, and clearing the notifications.
                     RowLayout {
                         objectName: "footer"
-                        visible: win.banner === null && win.panelItem === null
+                        visible: win.banner === null && win.overview
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         spacing: 8
@@ -705,6 +775,20 @@ ApplicationWindow {
                             onClicked: notifications.doNotDisturb = !notifications.doNotDisturb
                         }
                         Item { Layout.fillWidth: true }
+                        ToolButton {
+                            objectName: "settingsButton"
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            implicitWidth: 36
+                            implicitHeight: 36
+                            text: "\uf013"
+                            font.pixelSize: 14
+                            opacity: 0.7
+                            onClicked: { win.panelId = ""; win.settingsOpen = true }
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("Settings")
+                        }
                         Button {
                             objectName: "clearButton"
                             visible: win.notes.length > 0
@@ -1115,6 +1199,7 @@ ApplicationWindow {
                     { keys: "Esc", action: qsTr("Close the island") },
                     { keys: "O", action: qsTr("Open the plugins folder") },
                     { keys: "R", action: qsTr("Restart the plugins") },
+                    { keys: "S", action: qsTr("Open the settings") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]

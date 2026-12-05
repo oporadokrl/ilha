@@ -8,6 +8,8 @@ A dynamic island for the Omarchy desktop: a capsule at the top of the screen, un
 
 It follows the Omarchy theme and language live, and sits over the middle of the bar as an overlay: it takes the pointer only where it is drawn, and the keyboard only while opened on purpose (a click, Space, or `ilha notify toggle`), so a pointer passing over the bar never takes the keyboard from the window being typed in.
 
+Closed, the island shows the time and nothing else, unless something is happening: music playing, an event about to start, something urgent, or a plugin that just asked to be seen shows beside it. A dot means there are notifications (grey while Do Not Disturb holds them back). The battery's icon can sit on the other side: turn it on in the settings (the gear at the foot of the open island, or S), kept in `~/.config/ilha/settings.json`.
+
 ## Notifications
 
 Ilha is also the desktop's notification daemon (`org.freedesktop.Notifications`). A notification opens the island as a banner for five seconds (or the time it asks for; critical ones until dismissed), then stays in the island's list until it is clicked or dismissed. One that sets its own time, or is transient, goes when its time is up. Do Not Disturb keeps the banners away, except critical ones, and survives a restart.
@@ -80,6 +82,7 @@ Once the island is clicked:
 | Enter   | Click the chosen one |
 | Delete  | Dismiss the chosen notification |
 | C       | Clear all notifications |
+| S       | Open the settings |
 | D       | Turn Do Not Disturb on or off |
 | Esc     | Close the island |
 | O       | Open the plugins folder |

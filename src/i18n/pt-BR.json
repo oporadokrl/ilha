@@ -2,6 +2,7 @@
   "%1 couldn't start": "%1 não pôde iniciar",
   "%1 stopped": "%1 parou",
   "Add an executable to %1. Press O to open the folder.": "Adicione um executável em %1. Pressione O para abrir a pasta.",
+  "Battery in the small island": "Bateria na ilha fechada",
   "Choose a notification or plugin": "Escolher uma notificação ou plugin",
   "Clear all": "Limpar tudo",
   "Clear all notifications": "Limpar todas as notificações",
@@ -12,8 +13,11 @@
   "No plugins yet": "Nenhum plugin ainda",
   "Open or close the island": "Abrir ou fechar a ilha",
   "Open the plugins folder": "Abrir a pasta de plugins",
+  "Open the settings": "Abrir as configurações",
   "Quit": "Sair",
   "Restart the plugins": "Reiniciar os plugins",
+  "Settings": "Configurações",
   "Show or hide the shortcuts": "Mostrar ou ocultar os atalhos",
+  "Shows the battery's icon beside the time while the island is closed.": "Mostra o ícone da bateria ao lado da hora enquanto a ilha está fechada.",
   "Turn Do Not Disturb on or off": "Ligar ou desligar o Não Perturbe"
 }

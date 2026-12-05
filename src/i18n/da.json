@@ -2,6 +2,7 @@
   "%1 couldn't start": "%1 kunne ikke starte",
   "%1 stopped": "%1 stoppede",
   "Add an executable to %1. Press O to open the folder.": "Læg et program i %1. Tryk O for at åbne mappen.",
+  "Battery in the small island": "Batteri i den lille ø",
   "Choose a notification or plugin": "Vælg en notifikation eller et plugin",
   "Clear all": "Ryd alle",
   "Clear all notifications": "Ryd alle notifikationer",
@@ -12,8 +13,11 @@
   "No plugins yet": "Ingen plugins endnu",
   "Open or close the island": "Åbn eller luk øen",
   "Open the plugins folder": "Åbn plugin-mappen",
+  "Open the settings": "Åbn indstillingerne",
   "Quit": "Afslut",
   "Restart the plugins": "Genstart plugins",
+  "Settings": "Indstillinger",
   "Show or hide the shortcuts": "Vis eller skjul genvejene",
+  "Shows the battery's icon beside the time while the island is closed.": "Viser batteriets ikon ved siden af klokkeslættet, mens øen er lukket.",
   "Turn Do Not Disturb on or off": "Slå Forstyr ikke til eller fra"
 }

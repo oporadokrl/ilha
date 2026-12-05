@@ -17,6 +17,7 @@
 
 #include "backend.h"
 #include "notifications.h"
+#include "settings.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -205,6 +206,7 @@ int main(int argc, char *argv[]) {
 
     // The desktop's notification daemon, once the name on the bus is free.
     Notifications notifications;
+    Settings settings;
     if (!looking)
         notifications.serve(QDBusConnection::sessionBus());
 
@@ -215,6 +217,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("surface", &surface);
     engine.rootContext()->setContextProperty("notifications", &notifications);
+    engine.rootContext()->setContextProperty("settings", &settings);
     engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())

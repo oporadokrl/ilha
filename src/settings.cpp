@@ -1,0 +1,51 @@
+#include "settings.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+Settings::Settings(const QString &directory, QObject *parent)
+    : QObject(parent),
+      m_path((directory.isEmpty()
+                  ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/ilha"
+                  : directory)
+             + "/settings.json") {
+    load();
+}
+
+void Settings::load() {
+    QFile file(m_path);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    // A file that isn't JSON keeps the defaults rather than failing.
+    const QJsonObject object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
+    m_compactBattery = object.value("compactBattery").toBool(false);
+}
+
+bool Settings::save() const {
+    QDir().mkpath(QFileInfo(m_path).absolutePath());
+    // Whatever else is in the file stays.
+    QJsonObject object;
+    if (QFile file(m_path); file.open(QIODevice::ReadOnly))
+        object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
+    object["compactBattery"] = m_compactBattery;
+    QSaveFile file(m_path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(QJsonDocument(object).toJson());
+    return file.commit();
+}
+
+void Settings::setCompactBattery(bool on) {
+    if (on == m_compactBattery)
+        return;
+    m_compactBattery = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}

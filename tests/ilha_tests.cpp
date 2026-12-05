@@ -24,6 +24,7 @@
 
 #include "backend.h"
 #include "notifications.h"
+#include "settings.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -342,6 +343,26 @@ private slots:
         QCOMPARE(backend.splash().value("text").toString(), QString("81%"));
         QCOMPARE(backend.items().first().toMap().value("icon").toString(), QString("B"));
         QTRY_VERIFY(backend.splash().isEmpty());
+    }
+
+    void settingsAreKeptAndSurviveARestart() {
+        QTemporaryDir dir;
+        {
+            Settings settings(dir.path());
+            QVERIFY(!settings.compactBattery());
+            QSignalSpy changed(&settings, &Settings::changed);
+            settings.setCompactBattery(true);
+            QCOMPARE(changed.count(), 1);
+            settings.setCompactBattery(true);
+            QCOMPARE(changed.count(), 1);
+        }
+        QVERIFY(Settings(dir.path()).compactBattery());
+        // A broken file keeps the defaults.
+        QFile file(dir.path() + "/settings.json");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{not json");
+        file.close();
+        QVERIFY(!Settings(dir.path()).compactBattery());
     }
 
     void aTimeoutHidesTheStatus() {
@@ -833,6 +854,8 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("surface", &surface);
         engine.rootContext()->setContextProperty("notifications", &notes);
+        Settings settings(dir.path() + "/config");
+        engine.rootContext()->setContextProperty("settings", &settings);
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -855,6 +878,24 @@ private slots:
                R"(echo '{"text": "ready", "priority": 1}'; while read -r line; do echo "got $line"; done)");
         backend.push("clock", R"({"text": "12:00", "priority": -10})");
         QTRY_COMPARE(headline->property("text").toString(), QString("ready"));
+
+        // Closed, it has no icons of its own: the battery only if asked, and
+        // a dot only while there are notifications.
+        backend.push("battery", R"({"icon": "B", "text": "80%", "priority": -5})");
+        auto *battery = item(window->contentItem(), "compactBattery");
+        auto *dot = item(window->contentItem(), "noteDot");
+        QVERIFY(battery && dot);
+        QVERIFY(!battery->isVisible() && !dot->isVisible());
+        settings.setCompactBattery(true);
+        QTRY_VERIFY(battery->isVisible());
+        QCOMPARE(battery->property("text").toString(), QString("B"));
+        settings.setCompactBattery(false);
+        QTRY_VERIFY(!battery->isVisible());
+        backend.push("battery", ""); // An empty line hides it again.
+        const uint dotted = notes.notify("Chat", 0, "", "Hi", "", {}, {}, -1);
+        QTRY_VERIFY(dot->isVisible());
+        notes.dismiss(dotted);
+        QTRY_VERIFY(!dot->isVisible());
 
         // Space opens it, the arrows choose, Enter clicks.
         QTest::keyClick(window, Qt::Key_Space);

@@ -409,6 +409,8 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["switch"] = plugin.state.value("switch").toBool();
     item["on"] = plugin.state.value("on").toBool();
     item["priority"] = plugin.state.value("priority").toInt();
+    // It just asked to be seen: a flash, or a status that times out.
+    item["fresh"] = plugin.flash != nullptr || plugin.timeout != nullptr;
     item["panel"] = panelOf(plugin.state);
     // The button at the foot of its panel that clicks the plugin itself.
     item["action"] = plugin.state.value("action").toString().left(40);
