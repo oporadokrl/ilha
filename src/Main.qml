@@ -72,6 +72,18 @@ ApplicationWindow {
         && (featured.urgent || featured.fresh || featured.priority > 0 || featured.error !== "") ? featured : null
     readonly property var battery: items.find(item => item.id === "battery") || null
     // The settings view, in place of everything else while open.
+    // The island's own colors: the shell's, or with glass on, frosted, see-
+    // through over the blur Hyprland draws behind it, with light rims as a
+    // pane of glass catches the light.
+    readonly property bool glass: settings.glass
+    readonly property color frost: "#ffffff"
+    readonly property color paint: glass ? Qt.alpha(theme.shell.surface, theme.light ? 0.5 : 0.42) : theme.shell.surface
+    readonly property color edge: glass ? Qt.alpha(frost, theme.light ? 0.8 : 0.24) : theme.shell.border
+    readonly property color controlFill: glass ? Qt.alpha(frost, theme.light ? 0.35 : 0.07) : theme.shell.controlFill
+    readonly property color controlBorder: glass ? Qt.alpha(frost, theme.light ? 0.6 : 0.13) : theme.shell.controlBorder
+    readonly property color hoverFill: glass ? Qt.alpha(frost, theme.light ? 0.6 : 0.16) : theme.shell.hoverFill
+    readonly property color hoverBorder: glass ? Qt.alpha(frost, theme.light ? 0.9 : 0.3) : theme.shell.hoverBorder
+
     property bool settingsOpen: false
     // The plugin store, opened from the settings.
     property bool storeOpen: false
@@ -290,10 +302,23 @@ ApplicationWindow {
             // Closed, it sits on the bar with the faint border of a control.
             readonly property bool alarmed: win.featured.urgent || (win.featured.error || "") !== ""
                 || (win.banner !== null && win.banner.critical)
-            color: theme.shell.surface
-            border.width: win.expanded || win.splashing ? Math.max(1, theme.shell.borderWidth) : 1
-            border.color: alarmed ? theme.colors.red : win.expanded || win.splashing ? theme.shell.border : theme.shell.hoverBorder
+            color: win.paint
+            border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, theme.shell.borderWidth) : 1
+            border.color: alarmed ? theme.colors.red : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 } }
+            Behavior on color { ColorAnimation { duration: 200 } }
+
+            // Glass catches the light along its top, fading down.
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: parent.border.width
+                radius: Math.max(0, parent.radius - parent.border.width)
+                visible: win.glass
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha(win.frost, theme.light ? 0.4 : 0.12) }
+                    GradientStop { position: 0.5; color: Qt.alpha(win.frost, 0) }
+                }
+            }
             clip: true
 
             // A spring, as a phone's island moves: growing, quick and a touch
@@ -382,7 +407,7 @@ ApplicationWindow {
                 width: parent.width - parent.height
                 height: 2
                 radius: 1
-                color: theme.shell.hoverFill
+                color: win.hoverFill
                 Rectangle {
                     width: parent.width * Math.max(0, win.news !== null ? win.news.progress : 0)
                     height: parent.height
@@ -532,9 +557,9 @@ ApplicationWindow {
                                 // A control of the shell's: its fill and border at rest, and
                                 // the pointer's under it or the arrows on it.
                                 readonly property bool alarmed: modelData.urgent || modelData.error !== ""
-                                color: chosen ? theme.shell.hoverFill : theme.shell.controlFill
+                                color: chosen ? win.hoverFill : win.controlFill
                                 border.width: alarmed ? 1 : chosen ? theme.shell.hoverBorderWidth : theme.shell.controlBorderWidth
-                                border.color: alarmed ? win.tint(modelData) : chosen ? theme.shell.hoverBorder : theme.shell.controlBorder
+                                border.color: alarmed ? win.tint(modelData) : chosen ? win.hoverBorder : win.controlBorder
 
                                 HoverHandler {
                                     onHoveredChanged: if (hovered) { win.selected = tile.rowIndex; win.byKeyboard = false }
@@ -614,10 +639,10 @@ ApplicationWindow {
                                 height: 34
                                 radius: 17
                                 color: modelData.on ? win.tint(modelData)
-                                     : chosen ? theme.shell.hoverFill : theme.shell.controlFill
+                                     : chosen ? win.hoverFill : win.controlFill
                                 border.width: modelData.on && !chosen ? 0
                                     : chosen ? Math.max(1, theme.shell.hoverBorderWidth) : theme.shell.controlBorderWidth
-                                border.color: modelData.on ? theme.shell.text : chosen ? theme.shell.hoverBorder : theme.shell.controlBorder
+                                border.color: modelData.on ? theme.shell.text : chosen ? win.hoverBorder : win.controlBorder
 
                                 HoverHandler { onHoveredChanged: if (hovered) win.selected = toggle.rowIndex }
                                 TapHandler {
@@ -779,6 +804,38 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.compactBattery
                                 onToggled: { win.pinned = true; settings.compactBattery = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Glass")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Frosted glass: the island lets what is behind it show through, blurred.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "glassSwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: settings.glass
+                                onToggled: { win.pinned = true; settings.glass = checked }
                             }
                         }
 
@@ -1111,9 +1168,9 @@ ApplicationWindow {
             Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             clip: true
             radius: Math.min(6, theme.radius)
-            color: index_ === win.selected ? theme.shell.hoverFill : "transparent"
+            color: index_ === win.selected ? win.hoverFill : "transparent"
             border.width: data_.critical ? 1 : index_ === win.selected ? theme.shell.hoverBorderWidth : 0
-            border.color: data_.critical ? theme.colors.red : theme.shell.hoverBorder
+            border.color: data_.critical ? theme.colors.red : win.hoverBorder
 
             HoverHandler {
                 id: noteHover
@@ -1402,7 +1459,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     implicitHeight: rowLayout.implicitHeight + 12
                     radius: Math.min(6, theme.radius)
-                    color: modelData.clickable && rowHover.hovered ? theme.shell.hoverFill : "transparent"
+                    color: modelData.clickable && rowHover.hovered ? win.hoverFill : "transparent"
 
                     HoverHandler {
                         id: rowHover
@@ -1466,8 +1523,8 @@ ApplicationWindow {
         focus: true
         padding: 20
         background: Rectangle {
-            color: theme.shell.surface
-            border.color: theme.shell.border
+            color: win.paint
+            border.color: win.edge
             border.width: Math.max(1, theme.shell.borderWidth)
             radius: theme.radius
         }

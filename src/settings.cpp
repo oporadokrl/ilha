@@ -26,6 +26,7 @@ void Settings::load() {
     // A file that isn't JSON keeps the defaults rather than failing.
     const QJsonObject object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     m_compactBattery = object.value("compactBattery").toBool(false);
+    m_glass = object.value("glass").toBool(false);
     m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
@@ -36,6 +37,7 @@ bool Settings::save() const {
     if (QFile file(m_path); file.open(QIODevice::ReadOnly))
         object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     object["compactBattery"] = m_compactBattery;
+    object["glass"] = m_glass;
     object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
@@ -49,6 +51,15 @@ void Settings::setCompactBattery(bool on) {
     if (on == m_compactBattery)
         return;
     m_compactBattery = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setGlass(bool on) {
+    if (on == m_glass)
+        return;
+    m_glass = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

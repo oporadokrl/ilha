@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <memory>
 // ilha — a dynamic island for the Omarchy desktop: a capsule at the top of
 // the screen showing the status of the plugins added to it.
 
@@ -17,6 +18,7 @@
 
 #include "backend.h"
 #include "notifications.h"
+#include "glass.h"
 #include "settings.h"
 #include "store.h"
 #include "surface.h"
@@ -208,6 +210,10 @@ int main(int argc, char *argv[]) {
     // The desktop's notification daemon, once the name on the bus is free.
     Notifications notifications;
     Settings settings;
+    // A look at the window offscreen leaves the real Hyprland alone.
+    std::unique_ptr<Glass> glass;
+    if (!looking)
+        glass = std::make_unique<Glass>(&settings, &theme);
     if (!looking)
         notifications.serve(QDBusConnection::sessionBus());
 

@@ -25,6 +25,7 @@
 
 #include "backend.h"
 #include "notifications.h"
+#include "glass.h"
 #include "settings.h"
 #include "store.h"
 #include "surface.h"
@@ -867,6 +868,53 @@ private slots:
         write(dir.path() + "/user-shell.toml", "[notifications]\nborder = \"#ff0000\"\n");
         QTRY_COMPARE(shell().value("border").value<QColor>().name(), QString("#ff0000"));
         QVERIFY(changed.count() >= 1);
+    }
+
+    // Glass asks Hyprland for a blur behind the island, again after a
+    // reload drops it, and reloads to undo it when turned off.
+    void glassAsksHyprlandForItsBlur() {
+        QTemporaryDir dir;
+        const QString log = dir.path() + "/calls";
+        const QString hyprctl = dir.path() + "/hyprctl";
+        QFile script(hyprctl);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QString("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '%1'\n").arg(log).toUtf8());
+        script.close();
+        script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        auto calls = [&] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts)
+                                                  : QStringList();
+        };
+
+        Settings settings(dir.path() + "/settings");
+        Theme theme(dir.path() + "/theme");
+        {
+            Glass glass(&settings, &theme, hyprctl);
+            QTest::qWait(300);
+            QVERIFY(calls().isEmpty()); // off: Hyprland is left alone
+            settings.setGlass(true);
+            QTRY_COMPARE(calls(), QStringList({"eval"}));
+            settings.setGlass(true);
+            emit settings.changed(); // nothing new to ask
+            QTest::qWait(200);
+            QCOMPARE(calls().size(), 1);
+            emit theme.hyprlandReloaded();
+            QTRY_COMPARE(calls(), QStringList({"eval", "eval"}));
+            settings.setGlass(false);
+            QTRY_COMPARE(calls(), QStringList({"eval", "eval", "reload"}));
+            emit theme.hyprlandReloaded(); // off: not asked again
+            QTest::qWait(200);
+            QCOMPARE(calls().size(), 3);
+            settings.setGlass(true);
+            QTRY_COMPARE(calls().size(), 4);
+        }
+        // Quitting with glass on takes the blur away.
+        QTRY_COMPARE(calls().value(4), QString("reload"));
+        QVERIFY(Glass::rule().contains("^ilha$"));
+        // Kept, and read back.
+        Settings again(dir.path() + "/settings");
+        QVERIFY(again.glass());
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {

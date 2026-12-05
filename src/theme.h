@@ -55,6 +55,8 @@ public:
 
 signals:
     void changed();
+    // Hyprland read its config again, dropping whatever was set at runtime.
+    void hyprlandReloaded();
 
 private:
     QColor color(const QString &key) const;
