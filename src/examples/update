@@ -1,0 +1,33 @@
+#!/bin/bash
+# Omarchy updates: shown when one is waiting, in front for a moment the
+# first time; click it to update. Asks `omarchy-update-available` every six
+# hours, as the bar does, and again as soon as pacman has changed anything,
+# so it goes away once the update has run.
+command -v omarchy-update-available >/dev/null || exit 0 # Not Omarchy: nothing to say.
+command -v inotifywait >/dev/null || { echo "update: inotifywait isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] && setsid omarchy-launch-floating-terminal-with-presentation omarchy-update >/dev/null 2>&1 &
+done <&3 &
+
+shown=""
+while true; do
+  if omarchy-update-available >/dev/null 2>&1; then
+    if [[ -z $shown ]]; then
+      printf '{"icon": "", "text": "%s", "detail": "%s", "priority": -3, "flash": 5}\n' \
+        "$(t "Update available" "Atualização disponível")" "$(t "Click to update Omarchy" "Clique para atualizar o Omarchy")"
+      shown=1
+    fi
+  elif [[ -n $shown ]]; then
+    echo ""
+    shown=""
+  fi
+  # pacman writes its log as it installs; the check waits until it has finished.
+  if inotifywait -qq -t 21600 -e modify /var/log/pacman.log 2>/dev/null; then
+    while pgrep -x pacman >/dev/null; do sleep 2; done
+  fi
+done

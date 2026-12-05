@@ -2,6 +2,7 @@
 // the screen showing the status of the plugins added to it.
 
 #include <QGuiApplication>
+#include <QDBusConnection>
 #include <QIcon>
 #include <QLocalSocket>
 #include <QKeySequence>
@@ -14,6 +15,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "notifications.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -28,6 +30,11 @@ const char *usage = R"(Usage: ilha [command]
 
   ilha                    Show the island, or open the running one
   ilha push <id> [json]   Show a status from outside a plugin; without json, clear it
+  ilha notify <act|dismiss|dismiss-all|show|toggle>
+                          Click or dismiss the newest notification, dismiss them all,
+                          or open (or open and close) the island
+  ilha dnd [on|off|toggle|status]
+                          Do Not Disturb: banners stay away, except critical ones
   ilha --help             Show this help
   ilha --version          Show the version
 
@@ -36,14 +43,52 @@ whenever its status changes: {"text": "...", "icon": "...", "detail": "...",
 "progress": 0.5, "urgent": true, "priority": 1, "timeout": 2, "flash": true}.
 )";
 
-// Hands a line to the running island. False when there is none.
-bool tell(const QByteArray &line) {
+// Hands a line to the running island. False when there is none. With a
+// reply wanted, waits for the line it answers with.
+bool tell(const QByteArray &line, QByteArray *reply = nullptr) {
     QLocalSocket socket;
     socket.connectToServer(Backend::defaultSocketPath());
     if (!socket.waitForConnected(500))
         return false;
     socket.write(line + "\n");
-    return socket.waitForBytesWritten(1000);
+    if (!socket.waitForBytesWritten(1000))
+        return false;
+    if (reply) {
+        while (!socket.canReadLine() && socket.waitForReadyRead(2000)) {
+        }
+        *reply = socket.readLine().trimmed();
+    }
+    return true;
+}
+
+// The socket's commands, as the running island answers them.
+QByteArray answer(Notifications &notifications, const QByteArray &line, QObject *window) {
+    if (line == "notify act")
+        return notifications.act() ? "ok" : "none";
+    if (line == "notify dismiss")
+        return notifications.dismissNewest() ? "ok" : "none";
+    if (line == "notify dismiss-all") {
+        notifications.dismissAll();
+        return "ok";
+    }
+    if (line == "notify show" || line == "notify toggle") {
+        if (window)
+            QMetaObject::invokeMethod(window, line == "notify show" ? "expand" : "toggle");
+        return "ok";
+    }
+    if (line.startsWith("dnd")) {
+        const QByteArray how = line.mid(4).trimmed();
+        if (how == "on")
+            notifications.setDoNotDisturb(true);
+        else if (how == "off")
+            notifications.setDoNotDisturb(false);
+        else if (how == "toggle" || how.isEmpty())
+            notifications.setDoNotDisturb(!notifications.doNotDisturb());
+        else if (how != "status")
+            return "error: dnd takes on, off, toggle or status";
+        return notifications.doNotDisturb() ? "on" : "off";
+    }
+    return "error: unknown command";
 }
 
 // A signal only writes a byte here; the event loop reads it and quits.
@@ -99,6 +144,28 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
+    if (command == "notify" || command == "dnd") {
+        QCoreApplication core(argc, argv);
+        QByteArray line = command.toUtf8();
+        for (int i = 2; i < argc; ++i)
+            line += " " + QByteArray(argv[i]);
+        if (command == "notify" && argc != 3) {
+            fputs("usage: ilha notify <act|dismiss|dismiss-all|show|toggle>\n", stderr);
+            return 1;
+        }
+        QByteArray reply;
+        if (!tell(line, &reply)) {
+            fputs("ilha: the island isn't running\n", stderr);
+            return 1;
+        }
+        if (reply.startsWith("error: ")) {
+            fprintf(stderr, "ilha: %s\n", reply.mid(7).constData());
+            return 1;
+        }
+        if (command == "dnd")
+            puts(reply.constData());
+        return reply == "none" ? 1 : 0;
+    }
     if (!command.isEmpty()) {
         fprintf(stderr, "ilha: unknown command \"%s\"\n%s", argv[1], usage);
         return 1;
@@ -135,12 +202,19 @@ int main(int argc, char *argv[]) {
     Surface surface;
     quitOnSignals(app);
 
+    // The desktop's notification daemon, once the name on the bus is free.
+    Notifications notifications;
+    if (!looking)
+        notifications.serve(QDBusConnection::sessionBus());
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("surface", &surface);
+    engine.rootContext()->setContextProperty("notifications", &notifications);
+    engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -151,6 +225,9 @@ int main(int argc, char *argv[]) {
         window->show();
         QObject::connect(&backend, &Backend::showRequested, window, [window] {
             QMetaObject::invokeMethod(window, "expand");
+        });
+        backend.setCommandHandler([&notifications, window](const QByteArray &line) {
+            return answer(notifications, line, window);
         });
     }
 

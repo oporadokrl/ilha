@@ -1,0 +1,79 @@
+#!/bin/bash
+# What Omarchy's bar indicators show, in one item while any is on: stay
+# awake, night light, reminders, a screen recording, passwordless sudo or
+# login. A recording or a passwordless grant is urgent. Click it to stop the
+# recording, or else to turn off staying awake, or else the night light.
+#
+# Stay awake and reminders are files, watched, so they show at once. Night
+# light, recording and passwordless have no event to wait on (Omarchy's bar
+# hears of them over its own IPC), so those are checked every few seconds.
+command -v inotifywait >/dev/null || { echo "indicators: inotifywait isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "indicators: jq isn't installed" >&2; exit 1; }
+
+indicators_dir=$HOME/.local/state/omarchy/indicators
+reminders_dir=${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders
+mkdir -p "$indicators_dir" "$reminders_dir"
+every=5
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+stay_awake() { [[ -f $indicators_dir/stay-awake ]]; }
+night_light() {
+  local temperature
+  temperature=$(hyprctl hyprsunset temperature 2>/dev/null) || return 1
+  # Omarchy reads 6500K as off.
+  [[ $temperature =~ ^[0-9]+$ ]] && ((temperature < 6500))
+}
+recording() { pgrep -f '^gpu-screen-recorder' >/dev/null; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  if recording; then
+    setsid omarchy-capture-screenrecording --stop-recording >/dev/null 2>&1 &
+  elif stay_awake; then
+    setsid omarchy-toggle-idle >/dev/null 2>&1 &
+  elif night_light; then
+    setsid omarchy-toggle-nightlight >/dev/null 2>&1 &
+  fi
+done <&3 &
+
+last=""
+while true; do
+  glyphs=() names=() urgent=false
+  if recording; then
+    glyphs+=($'\U000F0EC2'); names+=("$(t Recording Gravando)"); urgent=true
+  fi
+  if omarchy-sudo-passwordless --active >/dev/null 2>&1; then
+    glyphs+=($'\U000F07F5'); names+=("$(t "Passwordless sudo" "sudo sem senha")"); urgent=true
+  fi
+  if omarchy-setup-security-passwordless-login --active >/dev/null 2>&1; then
+    glyphs+=($''); names+=("$(t "Passwordless login" "Login sem senha")"); urgent=true
+  fi
+  if stay_awake; then
+    glyphs+=($''); names+=("$(t "Staying awake" "Mantendo acordado")")
+  fi
+  if night_light; then
+    glyphs+=($'\U000F050E'); names+=("$(t "Night light" "Luz noturna")")
+  fi
+  reminders=$(omarchy-reminder show --json 2>/dev/null | jq -r '.count // 0')
+  if [[ $reminders =~ ^[0-9]+$ ]] && ((reminders > 0)); then
+    glyphs+=($'\U000F088C'); names+=("$(t "Reminders: $reminders" "Lembretes: $reminders")")
+  fi
+
+  if ((${#names[@]} == 0)); then
+    line=""
+  else
+    detail=$(t "Click to turn off" "Clique para desligar")
+    recording && detail=$(t "Click to stop recording" "Clique para parar a gravação")
+    line=$(jq -nc --arg icon "${glyphs[*]}" --arg text "$(IFS='·'; echo "${names[*]}" | sed 's/·/ · /g')" \
+      --arg detail "$detail" --argjson urgent $urgent \
+      '{icon: $icon, text: $text, detail: $detail, urgent: $urgent, priority: (if $urgent then 6 else -9 end)}')
+  fi
+  if [[ $line != "$last" ]]; then
+    last=$line
+    echo "$line"
+  fi
+  inotifywait -qq -t "$every" -e create,delete,close_write,moved_to,moved_from "$indicators_dir" "$reminders_dir" 2>/dev/null
+done

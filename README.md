@@ -6,7 +6,23 @@ A dynamic island for the Omarchy desktop: a capsule at the top of the screen, un
 
 ![The island, open](docs/open.png)
 
-It follows the Omarchy theme and language live, and sits on the desktop as an overlay: it takes the pointer only where it is drawn, and the keyboard only once clicked.
+It follows the Omarchy theme and language live, and sits over the middle of the bar as an overlay: it takes the pointer only where it is drawn, and the keyboard only while opened on purpose (a click, Space, or `ilha notify toggle`), so a pointer passing over the bar never takes the keyboard from the window being typed in.
+
+## Notifications
+
+Ilha is also the desktop's notification daemon (`org.freedesktop.Notifications`). A notification opens the island as a banner for five seconds (or the time it asks for; critical ones until dismissed), then stays in the island's list until it is clicked or dismissed. One that sets its own time, or is transient, goes when its time is up. Do Not Disturb keeps the banners away, except critical ones, and survives a restart.
+
+Clicking a notification runs its default action, or else focuses the app that sent it; its buttons are its actions. Omarchy's own hints are honoured as Omarchy's daemon honours them: `omarchy-glyph` for the icon, `omarchy-exec-argv` for the click and `omarchy-actions` for buttons that run commands, held to the same checks (an argv of plain strings, run without a shell, never a program that starts with `-`). Pictures come as pixels (`image-data`), a local file, or a theme icon; files under `/proc`, `/sys`, `/dev`, and `/run` are refused, and the body is always shown as plain text.
+
+While Omarchy's own daemon (`omarchy.notifications`) is running it has the name; Ilha waits in the bus's queue and takes over the moment it is disabled:
+
+```sh
+ilha notify act           # click the newest, or dismiss it
+ilha notify dismiss       # dismiss the newest
+ilha notify dismiss-all
+ilha notify toggle        # open or close the island
+ilha dnd [on|off|toggle|status]
+```
 
 ## Plugins
 
@@ -30,9 +46,9 @@ A plugin is any executable in `~/.config/ilha/plugins/`, in any language. The is
 
 A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it, writes `click` to its stdin. A bash plugin that reads clicks in a loop sent to the background has to hand it stdin by name (`exec 3<&0` … `done <&3 &`): bash gives a background job `/dev/null` otherwise. The folder is watched: a plugin added, edited, or deleted is started, restarted, or stopped at once. A plugin that exits with an error is shown with the last line it wrote to stderr; one that exits cleanly keeps what it last said.
 
-Plugins should wait on events rather than poll: `pactl subscribe`, `upower --monitor`, `nmcli monitor`, `playerctl --follow`, `dbus-monitor`. Each runs in its own process group, which is stopped with the island.
+Plugins should wait on events rather than poll: `pactl subscribe`, `upower --monitor`, `nmcli monitor`, `playerctl --follow`, `dbus-monitor`, `inotifywait` on the files a state lives in. Each runs in its own process group, which is stopped with the island. Two examples have nothing to wait on and check on a schedule: `weather`, and the night light, recording and passwordless parts of `indicators` (every five seconds).
 
-The first run puts four examples in the folder: `clock`; `volume` (shown for two seconds whenever it changes; click to mute); `battery` (in front when the charger goes in or out, urgent when nearly empty); and `music`, what any MPRIS player (Spotify, a browser, VLC, mpv with mpv-mpris) is playing, in front for a moment on a new track, at the back while paused; click to play or pause. It talks to the players over D-Bus with `dbus-monitor`, `busctl`, and `jq`, so it needs no `playerctl`.
+The first run puts the examples in the folder. For the middle of Omarchy's bar: `clock` (the date and time, always in the small island), `calendar` (the next event from `omarchy-calendar-sync`, counting down from 15 minutes before, with its reminders as notifications; click to join), `weather` (where Omarchy's weather is set, from Open-Meteo, every 30 minutes), `update` (when `omarchy-update-available` says so; click to update), `indicators` (stay awake, night light, reminders, screen recording, passwordless sudo or login), and `agents` (the coding-agent usage limit nearest its end, which also runs `omarchy-agent-usage-update` as the Agents panel does). And four more: `clock`; `volume` (shown for two seconds whenever it changes; click to mute); `battery` (in front when the charger goes in or out, urgent when nearly empty); and `music`, what any MPRIS player (Spotify, a browser, VLC, mpv with mpv-mpris) is playing, in front for a moment on a new track, at the back while paused; click to play or pause. It talks to the players over D-Bus with `dbus-monitor`, `busctl`, and `jq`, so it needs no `playerctl`.
 
 ### From outside a plugin
 
@@ -52,25 +68,29 @@ Once the island is clicked:
 | Key     | Action |
 |---------|--------|
 | Space   | Open or close the island |
-| ↑ ↓     | Choose a plugin |
-| Enter   | Click the chosen plugin |
+| ↑ ↓     | Choose a notification or plugin |
+| Enter   | Click the chosen one |
+| Delete  | Dismiss the chosen notification |
+| C       | Clear all notifications |
+| D       | Turn Do Not Disturb on or off |
 | Esc     | Close the island |
 | O       | Open the plugins folder |
 | R       | Restart the plugins |
 | ?       | Show or hide the shortcuts |
 | Q       | Quit |
 
-## Starting it with the desktop
+## In place of the middle of the bar
 
-Add it to `~/.config/hypr/autostart.conf`:
+To have the island take over the middle of Omarchy's bar and its notifications:
 
-```
-exec-once = ilha
-```
+- empty `centerBegin`, `center`, and `centerEnd` in `bar.layout` of `~/.config/omarchy/shell.json`, and add `omarchy.notifications`, `omarchy.agents`, and `omarchy.weather` (and a calendar plugin, if any) to `disabledPlugins`, then `omarchy restart shell`;
+- start it with the desktop, in `~/.config/hypr/autostart.lua`: `o.launch_on_start("ilha")`;
+- let D-Bus start it for the first notification, with `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service` (`Name=org.freedesktop.Notifications`, `Exec=` the path to `ilha`);
+- point the notification keys at it in `~/.config/hypr/bindings.lua`, for example `o.rebind("SUPER + comma", "Click or dismiss the last notification", "ilha notify act")`.
 
 ## Building
 
-Needs Qt 6 (base, declarative, wayland, svg), `layer-shell-qt`, and CMake.
+Needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The examples use `jq`, `inotifywait` (inotify-tools), and `curl`.
 
 ```sh
 bin/build                               # build into build/

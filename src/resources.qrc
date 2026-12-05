@@ -9,5 +9,10 @@
         <file alias="examples/volume">examples/volume</file>
         <file alias="examples/battery">examples/battery</file>
         <file alias="examples/music">examples/music</file>
+        <file alias="examples/calendar">examples/calendar</file>
+        <file alias="examples/weather">examples/weather</file>
+        <file alias="examples/update">examples/update</file>
+        <file alias="examples/indicators">examples/indicators</file>
+        <file alias="examples/agents">examples/agents</file>
     </qresource>
 </RCC>

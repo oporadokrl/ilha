@@ -1,8 +1,8 @@
 #!/bin/bash
-# The time, at the back of the island: the lowest priority, so anything else
-# with something to say goes in front of it. One line a minute, on the minute.
+# The date and time, always in the small island beside whatever is in front
+# ("always": true). One line a minute, on the minute.
 while true; do
-  printf '{"icon": "", "text": "%s", "detail": "%s", "priority": -10}\n' \
-    "$(date +%H:%M)" "$(date '+%A, %-d %B')"
+  printf '{"icon": "", "text": "%s", "detail": "%s", "priority": 0, "always": true}\n' \
+    "$(date '+%a %-d %b %H:%M')" "$(date '+%A, %-d %B %Y')"
   sleep $((60 - 10#$(date +%S)))
 done

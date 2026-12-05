@@ -62,6 +62,8 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
                         const QString id = QString::fromUtf8(space < 0 ? rest : rest.left(space));
                         if (!id.isEmpty())
                             push(id, space < 0 ? QByteArray() : rest.mid(space + 1));
+                    } else if (m_commands) {
+                        client->write(m_commands(line) + "\n");
                     }
                 }
             });
@@ -72,8 +74,16 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
 }
 
 Backend::~Backend() {
-    for (Plugin &plugin : m_plugins)
+    QList<QPointer<QProcess>> stopping;
+    for (Plugin &plugin : m_plugins) {
+        stopping << plugin.process;
         stop(plugin);
+    }
+    // The event loop is over by now, so each is waited for here, briefly: a
+    // killed process is gone within milliseconds.
+    for (const QPointer<QProcess> &process : stopping)
+        if (process)
+            process->waitForFinished(500);
 }
 
 QString Backend::defaultSocketPath() {
@@ -199,11 +209,14 @@ void Backend::stop(Plugin &plugin) {
         QProcess *process = plugin.process;
         plugin.process = nullptr;
         process->disconnect(this);
-        if (process->state() != QProcess::NotRunning) {
+        if (process->state() == QProcess::NotRunning) {
+            process->deleteLater();
+        } else {
+            // Freed once it has gone, so it is never destroyed still running.
+            connect(process, &QProcess::finished, process, &QObject::deleteLater);
             ::kill(-pid_t(process->processId()), SIGTERM);
             process->kill();
         }
-        process->deleteLater();
     }
     delete plugin.timeout;
     plugin.timeout = nullptr;
@@ -323,6 +336,8 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["detail"] = plugin.state.value("detail").toString();
     item["color"] = plugin.state.value("color").toString();
     item["urgent"] = plugin.state.value("urgent").toBool();
+    // Always in the small island as text, not just an icon: the clock.
+    item["always"] = plugin.state.value("always").toBool();
     item["priority"] = plugin.state.value("priority").toInt();
     const QVariant progress = plugin.state.value("progress");
     item["progress"] = progress.isValid() ? std::clamp(progress.toDouble(), 0.0, 1.0) : -1.0;

@@ -11,12 +11,14 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
+
 // Runs the plugins and keeps what each one last said.
 //
 // A plugin is any executable in the plugins folder. It runs for as long as
 // the island does, and prints one line on stdout whenever its status changes:
 // a JSON object (text, icon, detail, progress, urgent, priority, color,
-// timeout, flash), or plain text. An empty line or an empty text hides it.
+// timeout, flash, always), or plain text. An empty line or an empty text hides it.
 // Clicking it writes "click" to its stdin. Nothing here polls: plugins wait
 // on their own events, and the folder is watched for plugins coming and going.
 //
@@ -50,6 +52,10 @@ public:
     bool listen(const QString &socketPath);
 
     static QString defaultSocketPath();
+
+    // Answers the socket's other commands ("notify act", "dnd toggle"): the
+    // reply goes back on the line.
+    void setCommandHandler(std::function<QByteArray(const QByteArray &)> handler) { m_commands = std::move(handler); }
 
 signals:
     void itemsChanged();
@@ -87,4 +93,5 @@ private:
     QTimer m_rescan;
     QLocalServer m_server;
     qint64 m_counter = 0;
+    std::function<QByteArray(const QByteArray &)> m_commands;
 };

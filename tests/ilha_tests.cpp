@@ -1,3 +1,7 @@
+#include <QDBusArgument>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusServer>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -14,7 +18,11 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+#include <optional>
+
 #include "backend.h"
+#include "notifications.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -303,11 +311,11 @@ private slots:
         QTemporaryDir dir;
         {
             Backend backend(dir.path() + "/plugins", true);
-            for (const QString name : {"clock", "volume", "battery", "music"})
+            for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents"})
                 QVERIFY2(QFileInfo(dir.path() + "/plugins/" + name).isExecutable(), qPrintable(name));
         }
         // A folder the user emptied stays empty.
-        for (const QString name : {"clock", "volume", "battery", "music"})
+        for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents"})
             QVERIFY(QFile::remove(dir.path() + "/plugins/" + name));
         Backend again(dir.path() + "/plugins", true);
         QVERIFY(QDir(dir.path() + "/plugins").isEmpty());
@@ -328,6 +336,191 @@ private slots:
         // A push without a status clears it.
         client.write("push build\n");
         QTRY_VERIFY(backend.items().isEmpty());
+    }
+
+    void aNotificationShowsAsABannerThenStays() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        QSignalSpy closed(&notes, &Notifications::notificationClosed);
+        const uint id = notes.notify("Chat", 0, "", "Ana", "Hello <b>there</b> &amp; you", {}, {}, -1);
+        QCOMPARE(notes.banner(), id);
+        QCOMPARE(notes.list().size(), 1);
+        const QVariantMap note = notes.list().first().toMap();
+        QCOMPARE(note.value("summary").toString(), QString("Ana"));
+        // Markup is shown as text, and nothing in it is loaded.
+        QCOMPARE(note.value("body").toString(), QString("Hello there & you"));
+
+        // Its banner ends; with no time of its own it stays in the list.
+        notes.endBanner();
+        QCOMPARE(notes.banner(), 0u);
+        QCOMPARE(notes.list().size(), 1);
+        QCOMPARE(closed.count(), 0);
+
+        notes.dismiss(id);
+        QVERIFY(notes.list().isEmpty());
+        QCOMPARE(closed.count(), 1);
+        QCOMPARE(closed.first().value(1).toUInt(), uint(Notifications::Dismissed));
+    }
+
+    void aTimeOfItsOwnClosesIt() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        QSignalSpy closed(&notes, &Notifications::notificationClosed);
+        notes.notify("Build", 0, "", "Done", "", {}, {}, 100);
+        QTRY_VERIFY(notes.list().isEmpty());
+        QCOMPARE(closed.first().value(1).toUInt(), uint(Notifications::Expired));
+        QCOMPARE(notes.banner(), 0u);
+    }
+
+    void aReplacementKeepsItsId() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        const uint id = notes.notify("Copy", 0, "", "10%", "", {}, {}, -1);
+        notes.notify("Other", 0, "", "Hi", "", {}, {}, -1);
+        QCOMPARE(notes.notify("Copy", id, "", "50%", "", {}, {}, -1), id);
+        QCOMPARE(notes.list().size(), 2);
+        // The update comes to the top.
+        QCOMPARE(notes.list().first().toMap().value("summary").toString(), QString("50%"));
+        // An id that isn't there gets a new one.
+        QVERIFY(notes.notify("Copy", 9999, "", "x", "", {}, {}, -1) != 9999u);
+    }
+
+    void doNotDisturbKeepsBannersAwayButCritical() {
+        QTemporaryDir dir;
+        {
+            Notifications notes(dir.path());
+            notes.setDoNotDisturb(true);
+            notes.notify("Chat", 0, "", "Quiet", "", {}, {}, -1);
+            QCOMPARE(notes.banner(), 0u);
+            QCOMPARE(notes.list().size(), 1);
+            const uint critical = notes.notify("Battery", 0, "", "Low", "", {}, {{"urgency", QVariant::fromValue(uchar(2))}}, 1000);
+            QCOMPARE(notes.banner(), critical);
+            QVERIFY(notes.list().first().toMap().value("critical").toBool());
+        }
+        // It survives a restart.
+        Notifications again(dir.path());
+        QVERIFY(again.doNotDisturb());
+        again.setDoNotDisturb(false);
+        QVERIFY(!QFile::exists(dir.path() + "/dnd"));
+    }
+
+    void aClickRunsTheDefaultActionAndButtonsTheirs() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        QSignalSpy invoked(&notes, &Notifications::actionInvoked);
+        const uint id = notes.notify("Mail", 0, "", "New mail", "", {"default", "", "archive", "Archive"}, {}, -1);
+        QCOMPARE(notes.list().first().toMap().value("buttons").toStringList(), QStringList({"Archive"}));
+        notes.press(id, 0);
+        QCOMPARE(invoked.first().value(1).toString(), QString("archive"));
+        QVERIFY(notes.list().isEmpty());
+
+        const uint second = notes.notify("Mail", 0, "", "More", "", {"default", ""}, {}, -1);
+        QVERIFY(notes.act());
+        QCOMPARE(invoked.last().value(0).toUInt(), second);
+        QCOMPARE(invoked.last().value(1).toString(), QString("default"));
+        QVERIFY(!notes.act());
+    }
+
+    void omarchyHintsRunCommands() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        const QString clicked = dir.filePath("clicked"), pressed = dir.filePath("pressed");
+        QVariantMap hints;
+        hints["omarchy-glyph"] = QString("\uf021");
+        hints["omarchy-exec-argv"] = QString(R"(["touch", ")" + clicked + R"("])");
+        const uint id = notes.notify("omarchy-action", 0, "", "Update", "", {}, hints, -1);
+        QCOMPARE(notes.list().first().toMap().value("glyph").toString(), QString("\uf021"));
+        notes.activate(id);
+        QTRY_VERIFY(QFile::exists(clicked));
+
+        hints.remove("omarchy-exec-argv");
+        hints["omarchy-actions"] = QString(R"([{"label": "Do it", "argv": ["touch", ")" + pressed + R"("]}])");
+        const uint button = notes.notify("omarchy-action", 0, "", "Ask", "", {}, hints, -1);
+        QCOMPARE(notes.list().first().toMap().value("buttons").toStringList(), QStringList({"Do it"}));
+        notes.press(button, 0);
+        QTRY_VERIFY(QFile::exists(pressed));
+    }
+
+    void commandsAreHeldToOmarchysRules() {
+        QCOMPARE(Notifications::execArgv(R"(["ls", "-l"])"), QStringList({"ls", "-l"}));
+        // A program that is an option, a non-string, an empty argv, or not JSON.
+        QVERIFY(Notifications::execArgv(R"(["-rf"])").isEmpty());
+        QVERIFY(Notifications::execArgv(R"([1])").isEmpty());
+        QVERIFY(Notifications::execArgv(R"([])").isEmpty());
+        QVERIFY(Notifications::execArgv("rm -rf ~").isEmpty());
+        QVERIFY(Notifications::execArgv(R"(["a\u0000b"])").isEmpty());
+    }
+
+    void picturesAreLocalAndSafe() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        auto iconFor = [&](const QString &path) {
+            notes.notify("App", 0, "", "Hi", "", {}, {{"image-path", path}}, -1);
+            return notes.list().first().toMap().value("icon").toString();
+        };
+        QCOMPARE(iconFor("/tmp/cover.png"), QString("file:///tmp/cover.png"));
+        QCOMPARE(iconFor("file:///tmp/cover.png"), QString("file:///tmp/cover.png"));
+        QVERIFY(iconFor("/proc/self/environ").isEmpty());
+        QVERIFY(iconFor("/run/user/1000/secret").isEmpty());
+        QVERIFY(iconFor("/tmp/../etc/shadow").isEmpty());
+        QVERIFY(iconFor("https://example.invalid/tracker.png").isEmpty());
+    }
+
+    void notifyArrivesOverDBusWithItsPixels() {
+        // A real D-Bus round trip, straight between two peers: the adaptor
+        // answers Notify, and image-data arrives as the bus hands it over.
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        QDBusServer server("unix:path=" + dir.filePath("bus"));
+        QVERIFY(server.isConnected());
+        std::optional<QDBusConnection> served;
+        connect(&server, &QDBusServer::newConnection, this, [&](const QDBusConnection &connection) {
+            served = connection;
+            notes.serve(connection);
+        });
+        QDBusConnection client = QDBusConnection::connectToPeer(server.address(), "client");
+        QVERIFY(client.isConnected());
+        QTRY_VERIFY(served.has_value());
+        QVERIFY(notes.serving());
+
+        QDBusArgument pixels;
+        pixels.beginStructure();
+        pixels << 2 << 1 << 8 << true << 8 << 4 << QByteArray("\xff\x00\x00\xff\x00\x00\xff\xff", 8);
+        pixels.endStructure();
+        QVariantMap hints{{"image-data", QVariant::fromValue(pixels)}, {"urgency", QVariant::fromValue(uchar(1))}};
+        QDBusMessage call = QDBusMessage::createMethodCall("", "/org/freedesktop/Notifications",
+                                                           "org.freedesktop.Notifications", "Notify");
+        call << QString("App") << 0u << QString() << QString("Hi") << QString("<i>there</i>") << QStringList()
+             << hints << -1;
+        QDBusPendingCall pending = client.asyncCall(call);
+        QTRY_VERIFY(pending.isFinished());
+        QVERIFY2(!pending.isError(), qPrintable(pending.error().message()));
+        const uint id = pending.reply().arguments().first().toUInt();
+        QVERIFY(id > 0);
+
+        const QVariantMap note = notes.list().first().toMap();
+        QCOMPARE(note.value("body").toString(), QString("there"));
+        const QString source = note.value("icon").toString();
+        QVERIFY2(source.startsWith("image://ilha/data/"), qPrintable(source));
+        std::unique_ptr<NotificationImages> provider(notes.createImageProvider());
+        const QString imageId = source.mid(QString("image://ilha/").size());
+        QSize size;
+        const QImage image = provider->requestImage(imageId, &size, {});
+        QCOMPARE(size, QSize(2, 1));
+        QCOMPARE(image.pixelColor(0, 0), QColor(255, 0, 0));
+        QCOMPARE(image.pixelColor(1, 0), QColor(0, 0, 255));
+
+        // Closing it tells the sender, and forgets the picture.
+        QSignalSpy closed(&notes, &Notifications::notificationClosed);
+        QDBusMessage close = QDBusMessage::createMethodCall("", "/org/freedesktop/Notifications",
+                                                            "org.freedesktop.Notifications", "CloseNotification");
+        close << id;
+        QDBusPendingCall closing = client.asyncCall(close);
+        QTRY_VERIFY(closing.isFinished());
+        QCOMPARE(closed.count(), 1);
+        QCOMPARE(closed.first().value(1).toUInt(), uint(Notifications::Closed));
+        QVERIFY(provider->requestImage(imageId, &size, {}).isNull());
+        QDBusConnection::disconnectFromPeer("client");
     }
 
     void themeFallsBack() {
@@ -526,6 +719,7 @@ private slots:
         QVERIFY(QDir(dir.path()).mkpath("plugins"));
         Backend backend(dir.path() + "/plugins", false);
         Surface surface;
+        Notifications notes(dir.path() + "/state");
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -537,6 +731,8 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("surface", &surface);
+        engine.rootContext()->setContextProperty("notifications", &notes);
+        engine.addImageProvider("ilha", notes.createImageProvider());
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -562,7 +758,7 @@ private slots:
         // Space opens it, the arrows choose, Enter clicks.
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(window->property("expanded").toBool());
-        QTRY_COMPARE(island->width(), 420.0);
+        QTRY_COMPARE(island->width(), 440.0);
         QTest::keyClick(window, Qt::Key_Down);
         QCOMPARE(window->property("selected").toInt(), 1);
         QTest::keyClick(window, Qt::Key_Up);
@@ -571,6 +767,28 @@ private slots:
         QTRY_COMPARE(textOf(backend, "echo"), QString("got click"));
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("expanded").toBool());
+
+        // A notification opens the island as a banner; Escape ends it, and it
+        // stays in the list, before the plugins.
+        notes.notify("Chat", 0, "", "Ana", "Lunch?", {}, {}, -1);
+        QTRY_VERIFY(window->property("expanded").toBool());
+        QTRY_VERIFY(item(window->contentItem(), "note"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("expanded").toBool());
+        QCOMPARE(notes.list().size(), 1);
+        QCOMPARE(window->property("rows").toList().size(), 3);
+        // Delete dismisses the chosen one, D silences, C clears.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(window->property("selected").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(notes.list().isEmpty());
+        QTest::keyClick(window, 'D');
+        QVERIFY(notes.doNotDisturb());
+        notes.notify("Chat", 0, "", "Quiet", "", {}, {}, -1);
+        QCOMPARE(notes.banner(), 0u);
+        QTest::keyClick(window, 'C');
+        QVERIFY(notes.list().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

@@ -2,13 +2,18 @@
   "%1 couldn't start": "%1 couldn't start",
   "%1 stopped": "%1 stopped",
   "Add an executable to %1. Press O to open the folder.": "Add an executable to %1. Press O to open the folder.",
-  "Choose a plugin": "Choose a plugin",
-  "Click the chosen plugin": "Click the chosen plugin",
+  "Choose a notification or plugin": "Choose a notification or plugin",
+  "Clear all": "Clear all",
+  "Clear all notifications": "Clear all notifications",
+  "Click the chosen one": "Click the chosen one",
   "Close the island": "Close the island",
+  "Dismiss the chosen notification": "Dismiss the chosen notification",
+  "Do Not Disturb": "Do Not Disturb",
   "No plugins yet": "No plugins yet",
   "Open or close the island": "Open or close the island",
   "Open the plugins folder": "Open the plugins folder",
   "Quit": "Quit",
   "Restart the plugins": "Restart the plugins",
-  "Show or hide the shortcuts": "Show or hide the shortcuts"
+  "Show or hide the shortcuts": "Show or hide the shortcuts",
+  "Turn Do Not Disturb on or off": "Turn Do Not Disturb on or off"
 }

@@ -4,11 +4,13 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 // The island. The window is a clear overlay larger than the island, so the
-// island can grow inside it; only the island itself takes the pointer.
+// island can grow inside it; only the island itself takes the pointer. Small,
+// it sits over the middle of the bar; open, it lists the notifications and
+// every plugin with something to say.
 ApplicationWindow {
     id: win
-    width: 600
-    height: 460
+    width: 620
+    height: 600
     // main.cpp shows it, once it has been made a layer surface.
     visible: false
     title: "Ilha"
@@ -21,28 +23,65 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
-    // Open because the pointer is over it, or because it was asked to stay
-    // open (a click, Space, a second launch), until Escape or a click elsewhere.
+    // Open because the pointer rested on it, because a notification arrived,
+    // or because it was asked to stay open (a click, Space, a second launch)
+    // until Escape or a click elsewhere.
     property bool pinned: false
-    readonly property bool expanded: pinned || hover.hovered || lingering.running
+    property bool hoverOpen: false
+    readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null
     property int selected: 0
 
     readonly property var items: backend.items
     readonly property var featured: backend.featured
-    readonly property var others: items.filter(item => item.id !== featured.id)
+    readonly property var notes: notifications.list
+    readonly property var banner: {
+        const id = notifications.banner
+        if (!id)
+            return null
+        return notes.find(note => note.id === id) || null
+    }
+    // Everything the open island lists, notifications first; a banner alone.
+    readonly property var rows: banner !== null
+        ? [{ kind: "note", data: banner }]
+        : notes.map(note => ({ kind: "note", data: note })).concat(items.map(item => ({ kind: "plugin", data: item })))
+    // In the small island: the clock (and anything else that asks) as text,
+    // the rest as icons.
+    readonly property var always: items.filter(item => item.always && item.id !== featured.id)
+    readonly property var others: items.filter(item => !item.always && item.id !== featured.id)
 
     function expand() { pinned = true }
-    function collapse() { pinned = false; lingering.stop() }
+    // The notifications key: a second press closes what the first opened.
+    function toggle() { if (pinned) collapse(); else expand() }
+    function collapse() {
+        pinned = false
+        hoverOpen = false
+        lingering.stop()
+        if (banner !== null)
+            notifications.endBanner()
+    }
     function select(step) {
         pinned = true
-        if (items.length > 0)
-            selected = (selected + step + items.length) % items.length
+        if (rows.length > 0)
+            selected = (selected + step + rows.length) % rows.length
+    }
+    function activate(row) {
+        if (!row)
+            return
+        if (row.kind === "note")
+            notifications.activate(row.data.id)
+        else
+            backend.activate(row.data.id)
     }
     function activateSelected() {
-        if (expanded && selected < items.length)
-            backend.activate(items[selected].id)
+        if (expanded && selected < rows.length)
+            activate(rows[selected])
         else if (featured.id !== undefined)
             backend.activate(featured.id)
+    }
+    function dismissSelected() {
+        const row = rows[selected]
+        if (row && row.kind === "note")
+            notifications.dismiss(row.data.id)
     }
 
     // A named theme color ("red"), a color of its own ("#ff8800"), or the accent.
@@ -64,8 +103,12 @@ ApplicationWindow {
         return item.error !== "" ? "" : item.icon
     }
 
-    onItemsChanged: selected = Math.min(selected, Math.max(0, items.length - 1))
-    onActiveChanged: if (!active) collapse()
+    onRowsChanged: selected = Math.min(selected, Math.max(0, rows.length - 1))
+    // A click elsewhere unpins it. A banner keeps its own time: the keyboard
+    // moving away isn't the user dismissing it.
+    onActiveChanged: if (!active) pinned = false
+    // The keyboard only while it was opened on purpose.
+    onPinnedChanged: surface.setKeyboard(win, pinned)
 
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
@@ -81,16 +124,30 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; onActivated: win.select(1) }
     Shortcut { sequence: "Up"; onActivated: win.select(-1) }
     Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
+    Shortcut { sequences: ["Delete", "Backspace"]; onActivated: win.dismissSelected() }
+    Shortcut { sequence: "C"; onActivated: notifications.dismissAll() }
+    Shortcut { sequence: "D"; onActivated: notifications.doNotDisturb = !notifications.doNotDisturb }
     Shortcut { sequence: "Escape"; onActivated: win.collapse() }
     Shortcut { sequence: "O"; onActivated: backend.openPluginDirectory() }
     Shortcut { sequence: "R"; onActivated: backend.reload() }
 
-    // Leaving the island doesn't close it at once, so a pointer that slips
-    // off the edge for a moment doesn't make it jump.
+    // The pointer has to rest on the island a moment before it opens, so
+    // passing over the bar doesn't; and leaving it doesn't close it at once,
+    // so a pointer that slips off the edge doesn't make it jump.
+    Timer { id: resting; interval: 250; onTriggered: win.hoverOpen = true }
     Timer { id: lingering; interval: 400 }
     Connections {
         target: hover
-        function onHoveredChanged() { if (!hover.hovered) lingering.restart() }
+        function onHoveredChanged() {
+            if (hover.hovered) {
+                resting.restart()
+            } else {
+                resting.stop()
+                if (win.hoverOpen)
+                    lingering.restart()
+                win.hoverOpen = false
+            }
+        }
     }
 
     Item {
@@ -104,11 +161,12 @@ ApplicationWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 0
 
-            readonly property real compactWidth: Math.min(win.width, Math.max(150, compact.implicitWidth + 32))
-            readonly property real targetWidth: win.expanded ? Math.max(420, compactWidth) : compactWidth
+            readonly property real compactHeight: 26
+            readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
+            readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth) : compactWidth
             readonly property real targetHeight: win.expanded
-                ? Math.min(win.height, 24 + (win.items.length > 0 ? win.items.length * 60 - 2 : empty.implicitHeight + 8))
-                : 38
+                ? Math.min(win.height, content.implicitHeight + 20)
+                : compactHeight
 
             width: targetWidth
             height: targetHeight
@@ -117,53 +175,80 @@ ApplicationWindow {
             color: theme.background
             border.width: 1
             border.color: win.featured.urgent || (win.featured.error || "") !== ""
-                ? theme.colors.red : theme.colors.selection
+                || (win.banner !== null && win.banner.critical) ? theme.colors.red : theme.colors.selection
             clip: true
 
-            Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
-            Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
-            Behavior on radius { NumberAnimation { duration: 220 } }
+            Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on radius { NumberAnimation { duration: 200 } }
 
             HoverHandler { id: hover }
             TapHandler {
-                enabled: !win.expanded || win.items.length === 0
-                onTapped: win.pinned ? win.collapse() : win.expand()
+                enabled: !win.expanded
+                onTapped: win.expand()
             }
 
-            // Small: the status that matters most, and a dot for each of the rest.
+            // Small: what matters most, the clock, and an icon for the rest.
             RowLayout {
                 id: compact
                 objectName: "compact"
                 anchors.centerIn: parent
-                spacing: 10
+                spacing: 9
                 opacity: win.expanded ? 0 : 1
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { NumberAnimation { duration: 120 } }
 
                 Label {
                     visible: text !== ""
+                    textFormat: Text.PlainText
                     text: win.featured.id !== undefined ? win.glyph(win.featured) : ""
                     color: win.featured.id !== undefined ? win.tint(win.featured) : theme.accent
-                    font.pixelSize: 15
+                    font.pixelSize: 13
                 }
                 Label {
                     objectName: "headline"
-                    Layout.maximumWidth: 360
+                    Layout.maximumWidth: 300
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: win.featured.id !== undefined ? win.headline(win.featured) : qsTr("No plugins yet")
                     color: win.featured.id !== undefined ? theme.foreground : theme.colors.muted
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     font.bold: win.featured.id !== undefined
                 }
                 Repeater {
-                    model: win.others.slice(0, 4)
+                    model: win.always
                     delegate: Label {
                         required property var modelData
+                        textFormat: Text.PlainText
+                        text: modelData.text
+                        font.pixelSize: 13
+                    }
+                }
+                Repeater {
+                    model: win.others.slice(0, 6)
+                    delegate: Label {
+                        required property var modelData
+                        textFormat: Text.PlainText
                         text: win.glyph(modelData) || "•"
                         color: win.tint(modelData)
-                        opacity: 0.75
+                        opacity: 0.8
                         font.pixelSize: 12
                     }
+                }
+                Label {
+                    objectName: "noteCount"
+                    visible: win.notes.length > 0
+                    textFormat: Text.PlainText
+                    text: " " + win.notes.length.toLocaleString(Qt.locale(), 'f', 0)
+                    color: theme.accent
+                    font.pixelSize: 12
+                }
+                Label {
+                    visible: notifications.doNotDisturb
+                    textFormat: Text.PlainText
+                    text: ""
+                    color: theme.colors.muted
+                    font.pixelSize: 12
                 }
             }
 
@@ -171,7 +256,7 @@ ApplicationWindow {
             Rectangle {
                 visible: !win.expanded && (win.featured.progress ?? -1) >= 0
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 4
+                anchors.bottomMargin: 2
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - parent.height
                 height: 2
@@ -185,121 +270,297 @@ ApplicationWindow {
                 }
             }
 
-            // Open: every plugin with something to say.
-            ListView {
+            // Open: the notifications, then every plugin with something to say.
+            Flickable {
                 id: list
                 objectName: "list"
                 anchors.fill: parent
-                anchors.margins: 12
+                anchors.margins: 10
                 opacity: win.expanded ? 1 : 0
-                visible: opacity > 0 && win.items.length > 0
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+                contentHeight: content.implicitHeight
                 interactive: contentHeight > height
                 clip: true
-                spacing: 2
-                model: win.items
-                currentIndex: win.selected
 
-                delegate: Rectangle {
-                    id: row
-                    required property var modelData
-                    required property int index
-                    width: ListView.view.width
-                    height: 58
-                    radius: Math.min(4, theme.radius)
-                    color: index === win.selected ? theme.colors.selection : "transparent"
+                ColumnLayout {
+                    id: content
+                    width: list.width
+                    spacing: 2
 
-                    HoverHandler { onHoveredChanged: if (hovered) win.selected = row.index }
-                    TapHandler {
-                        onTapped: {
-                            win.selected = row.index
-                            backend.activate(row.modelData.id)
-                        }
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 12
-
-                        Label {
-                            Layout.preferredWidth: 22
-                            horizontalAlignment: Text.AlignHCenter
-                            text: win.glyph(row.modelData) || "•"
-                            color: win.tint(row.modelData)
-                            font.pixelSize: 17
-                        }
-                        ColumnLayout {
+                    Repeater {
+                        model: win.rows
+                        delegate: Loader {
+                            id: row
+                            required property var modelData
+                            required property int index
                             Layout.fillWidth: true
-                            spacing: 2
-                            Label {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: win.headline(row.modelData)
-                                font.pixelSize: 14
-                                font.bold: true
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                // What it adds, or else which plugin this is.
-                                text: row.modelData.error !== "" ? row.modelData.errorDetail
-                                    : (row.modelData.detail || row.modelData.name)
-                                color: theme.foreground
-                                opacity: 0.6
-                                font.pixelSize: 12
-                            }
+                            sourceComponent: modelData.kind === "note" ? noteRow : pluginRow
+                            Binding { target: row.item; property: "data_"; value: row.modelData.data; when: row.item !== null }
+                            Binding { target: row.item; property: "index_"; value: row.index; when: row.item !== null }
                         }
                     }
 
-                    Rectangle {
-                        visible: row.modelData.progress >= 0
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 5
-                        // Under the text, which mirrors; an explicit x doesn't.
-                        x: win.rightToLeft ? 10 : 44
-                        width: parent.width - 54
-                        height: 2
-                        radius: 1
-                        color: theme.colors.selection
-                        Rectangle {
-                            // A bar fills from the start of the line, also right to left.
-                            x: win.rightToLeft ? parent.width - width : 0
-                            width: parent.width * Math.max(0, row.modelData.progress)
-                            height: parent.height
-                            radius: 1
-                            color: win.tint(row.modelData)
+                    // Nothing at all: where plugins go.
+                    ColumnLayout {
+                        objectName: "empty"
+                        visible: win.rows.length === 0
+                        Layout.fillWidth: true
+                        Layout.margins: 6
+                        spacing: 4
+                        Label {
+                            text: qsTr("No plugins yet")
+                            font.bold: true
+                            font.pixelSize: 14
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: qsTr("Add an executable to %1. Press O to open the folder.").arg(backend.pluginDirectory)
+                            color: theme.foreground
+                            opacity: 0.6
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    // Do Not Disturb, and clearing the notifications.
+                    RowLayout {
+                        objectName: "footer"
+                        visible: win.banner === null
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        spacing: 8
+
+                        Button {
+                            objectName: "dndButton"
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            text: (notifications.doNotDisturb ? "  " : "  ") + qsTr("Do Not Disturb")
+                            font.pixelSize: 12
+                            font.capitalization: Font.MixedCase
+                            Material.foreground: notifications.doNotDisturb ? theme.accent : theme.foreground
+                            onClicked: notifications.doNotDisturb = !notifications.doNotDisturb
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            objectName: "clearButton"
+                            visible: win.notes.length > 0
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            text: qsTr("Clear all")
+                            font.pixelSize: 12
+                            font.capitalization: Font.MixedCase
+                            onClicked: notifications.dismissAll()
                         }
                     }
                 }
             }
+        }
+    }
 
-            // Open with nothing to show: where plugins go.
-            ColumnLayout {
-                id: empty
-                objectName: "empty"
-                anchors.top: parent.top
+    // A notification: who sent it, what it says, its buttons.
+    Component {
+        id: noteRow
+
+        Rectangle {
+            id: note
+            property var data_: ({})
+            property int index_: 0
+            objectName: "note"
+            implicitHeight: noteLayout.implicitHeight + 16
+            radius: Math.min(6, theme.radius)
+            color: index_ === win.selected ? theme.colors.selection : "transparent"
+            border.width: data_.critical ? 1 : 0
+            border.color: theme.colors.red
+
+            HoverHandler { onHoveredChanged: if (hovered) win.selected = note.index_ }
+            TapHandler { onTapped: notifications.activate(note.data_.id) }
+
+            RowLayout {
+                id: noteLayout
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.margins: 16
-                spacing: 4
-                opacity: win.expanded && win.items.length === 0 ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 12
+
+                Item {
+                    Layout.alignment: Qt.AlignTop
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    Image {
+                        id: picture
+                        anchors.fill: parent
+                        visible: status === Image.Ready
+                        source: note.data_.icon || ""
+                        sourceSize: Qt.size(64, 64)
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        visible: !picture.visible
+                        textFormat: Text.PlainText
+                        text: note.data_.glyph || ""
+                        color: note.data_.critical ? theme.colors.red : theme.accent
+                        font.pixelSize: 20
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: note.data_.appName || ""
+                            opacity: 0.6
+                            font.pixelSize: 11
+                        }
+                        Label {
+                            textFormat: Text.PlainText
+                            text: note.data_.time ? note.data_.time.toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : ""
+                            opacity: 0.6
+                            font.pixelSize: 11
+                        }
+                        Label {
+                            objectName: "dismiss"
+                            textFormat: Text.PlainText
+                            text: ""
+                            opacity: closeHover.hovered ? 1 : 0.5
+                            font.pixelSize: 12
+                            HoverHandler { id: closeHover }
+                            TapHandler { onTapped: notifications.dismiss(note.data_.id) }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: note.data_.summary || ""
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: note.data_.body || ""
+                        opacity: 0.8
+                        font.pixelSize: 12
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: (note.data_.buttons || []).length > 0
+                        spacing: 6
+                        Repeater {
+                            model: note.data_.buttons || []
+                            delegate: Button {
+                                required property var modelData
+                                required property int index
+                                flat: true
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                font.pixelSize: 12
+                                font.capitalization: Font.MixedCase
+                                text: modelData
+                                onClicked: notifications.press(note.data_.id, index)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A plugin: its icon, its status, and what it adds or which one it is.
+    Component {
+        id: pluginRow
+
+        Rectangle {
+            id: row
+            property var data_: ({})
+            property int index_: 0
+            implicitHeight: 58
+            radius: Math.min(4, theme.radius)
+            color: index_ === win.selected ? theme.colors.selection : "transparent"
+
+            HoverHandler { onHoveredChanged: if (hovered) win.selected = row.index_ }
+            TapHandler {
+                onTapped: {
+                    win.selected = row.index_
+                    backend.activate(row.data_.id)
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 12
 
                 Label {
-                    text: qsTr("No plugins yet")
-                    font.bold: true
-                    font.pixelSize: 14
+                    Layout.preferredWidth: 32
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                    text: row.data_.id !== undefined ? (win.glyph(row.data_) || "•") : ""
+                    color: row.data_.id !== undefined ? win.tint(row.data_) : theme.accent
+                    font.pixelSize: 17
                 }
-                Label {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: qsTr("Add an executable to %1. Press O to open the folder.").arg(backend.pluginDirectory)
-                    color: theme.foreground
-                    opacity: 0.6
-                    font.pixelSize: 12
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: row.data_.id !== undefined ? win.headline(row.data_) : ""
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        // What it adds, or else which plugin this is.
+                        text: row.data_.id === undefined ? ""
+                            : row.data_.error !== "" ? row.data_.errorDetail
+                            : (row.data_.detail || row.data_.name)
+                        color: theme.foreground
+                        opacity: 0.6
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: (row.data_.progress ?? -1) >= 0
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 5
+                // Under the text, which mirrors; an explicit x doesn't.
+                x: win.rightToLeft ? 10 : 54
+                width: parent.width - 64
+                height: 2
+                radius: 1
+                color: theme.colors.selection
+                Rectangle {
+                    // A bar fills from the start of the line, also right to left.
+                    x: win.rightToLeft ? parent.width - width : 0
+                    width: parent.width * Math.max(0, row.data_.progress ?? 0)
+                    height: parent.height
+                    radius: 1
+                    color: row.data_.id !== undefined ? win.tint(row.data_) : theme.accent
                 }
             }
         }
@@ -329,8 +590,11 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { keys: "Space", action: qsTr("Open or close the island") },
-                    { keys: "↑ ↓", action: qsTr("Choose a plugin") },
-                    { keys: "Enter", action: qsTr("Click the chosen plugin") },
+                    { keys: "↑ ↓", action: qsTr("Choose a notification or plugin") },
+                    { keys: "Enter", action: qsTr("Click the chosen one") },
+                    { keys: "Delete", action: qsTr("Dismiss the chosen notification") },
+                    { keys: "C", action: qsTr("Clear all notifications") },
+                    { keys: "D", action: qsTr("Turn Do Not Disturb on or off") },
                     { keys: "Esc", action: qsTr("Close the island") },
                     { keys: "O", action: qsTr("Open the plugins folder") },
                     { keys: "R", action: qsTr("Restart the plugins") },
@@ -342,7 +606,7 @@ ApplicationWindow {
                     spacing: 20
 
                     Label {
-                        Layout.preferredWidth: 56
+                        Layout.preferredWidth: 60
                         text: modelData.keys
                         color: theme.accent
                         font.bold: true

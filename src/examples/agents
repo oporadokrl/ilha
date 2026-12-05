@@ -1,0 +1,93 @@
+#!/bin/bash
+# Coding agents' usage limits, from the records `omarchy-agent-usage-update`
+# writes (what Omarchy's Agents panel shows): the limit nearest its end, with
+# its meter. In front from 80%, urgent from 95%. Click it to start the
+# default agent.
+#
+# It runs the update itself, as the Agents panel does: every 15 minutes, every
+# 3 while a limit is near. What the update writes is watched, so the island
+# changes as soon as the records do.
+for tool in jq inotifywait; do
+  command -v "$tool" >/dev/null || { echo "agents: $tool isn't installed" >&2; exit 1; }
+done
+command -v omarchy-agent-usage-update >/dev/null || exit 0 # Not Omarchy: nothing to say.
+
+usage_dir=$HOME/.local/state/omarchy/agents/usage
+mkdir -p "$usage_dir"
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] && setsid omarchy-agent >/dev/null 2>&1 &
+done <&3 &
+
+# The record and limit nearest their end, across every agent that has limits.
+nearest() {
+  jq -sc '
+    [ .[] | select(type == "object" and (.limits | type) == "array")
+      | . as $agent | .limits[] | select((.percent | type) == "number")
+      | {name: ($agent.name // $agent.id), tier: ($agent.tierLabel // ""), label: (.label // ""),
+         percent: .percent, resetsAt: (.resetsAt // ""), all: [$agent.limits[] | select((.percent | type) == "number")]} ]
+    | max_by(.percent) // empty
+  ' "$usage_dir"/*.json 2>/dev/null
+}
+
+last="" near=false last_near=false
+report() {
+  local data line=""
+  data=$(nearest)
+  if [[ -n $data ]]; then
+    local percent detail resets
+    percent=$(jq -r '.percent * 100 | round' <<<"$data")
+    resets=$(jq -r '.resetsAt' <<<"$data")
+    # The records name their limits in English; the usual ones are translated.
+    detail=$(jq -r --arg pt "${pt:-}" '
+      {"Session": "Sessão", "Weekly": "Semanal", "Daily": "Diário", "Monthly": "Mensal"} as $words
+      | [.all[] | (.label | sub(" \\(.*\\)$"; "")) as $name
+         | "\(if $pt != "" then ($words[$name] // $name) else $name end) \(.percent * 100 | round)%"]
+      | join(" · ")' <<<"$data")
+    if [[ -n $resets ]] && when=$(date -d "$resets" '+%a %H:%M' 2>/dev/null); then
+      detail="$detail · $(t "resets" "reinicia") $when"
+    fi
+    near=false
+    ((percent >= 80)) && near=true
+    line=$(jq -c --arg detail "$detail" --argjson percent "$percent" --arg icon $'\U000F06A9' '{
+        icon: $icon,
+        text: "\(.name) \($percent)%",
+        detail: $detail,
+        progress: .percent,
+        urgent: ($percent >= 95),
+        priority: (if $percent >= 80 then 3 else -13 end)
+      }' <<<"$data")
+  fi
+  [[ $line == "$last" ]] && return
+  local was_near=$last_near
+  last=$line last_near=$near
+  # Crossing into the last fifth comes to the front for a moment. The flash
+  # stays out of what is compared, or the next line would cancel it.
+  if [[ $near == true && $was_near != true && -n $line ]]; then
+    jq -c '.flash = true' <<<"$line"
+  else
+    echo "$line"
+  fi
+}
+
+next_update=0
+while true; do
+  now=$(date +%s)
+  if ((now >= next_update)); then
+    if [[ $near == true ]]; then
+      setsid omarchy-agent-usage-update --limits-only >/dev/null 2>&1 &
+      next_update=$((now + 180))
+    else
+      setsid omarchy-agent-usage-update >/dev/null 2>&1 &
+      next_update=$((now + 900))
+    fi
+  fi
+  report
+  inotifywait -qq -t $((next_update - now > 0 ? next_update - now : 1)) -e close_write,moved_to "$usage_dir" 2>/dev/null
+  # An update writes every record in a burst; one look once it has settled.
+  sleep 1
+done
