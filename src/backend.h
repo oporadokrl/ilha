@@ -18,7 +18,7 @@
 // A plugin is any executable in the plugins folder. It runs for as long as
 // the island does, and prints one line on stdout whenever its status changes:
 // a JSON object (text, icon, detail, progress, urgent, priority, color,
-// timeout, flash, always), or plain text. An empty line or an empty text hides it.
+// timeout, flash, always, switch, on), or plain text. An empty line or an empty text hides it.
 // Clicking it writes "click" to its stdin. Nothing here polls: plugins wait
 // on their own events, and the folder is watched for plugins coming and going.
 //

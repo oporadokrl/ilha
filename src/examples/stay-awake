@@ -1,0 +1,35 @@
+#!/bin/bash
+# Stay awake, as a switch: a small round button under the tiles, lit while
+# the computer is kept from idling (no screensaver, no lock, no suspend).
+# Click it to turn staying awake on or off. The state is Omarchy's own file,
+# watched, so a toggle from anywhere else shows at once.
+command -v inotifywait >/dev/null || { echo "stay-awake: inotifywait isn't installed" >&2; exit 1; }
+command -v omarchy-toggle-idle >/dev/null || exit 0 # Not Omarchy: nothing to switch.
+
+indicators_dir=$HOME/.local/state/omarchy/indicators
+mkdir -p "$indicators_dir"
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] && setsid omarchy-toggle-idle >/dev/null 2>&1 &
+done <&3 &
+
+icon=$'\uef59'
+last=""
+while true; do
+  if [[ -f $indicators_dir/stay-awake ]]; then
+    line=$(jq -nc --arg text "$(t "Staying awake" "Mantendo acordado")" --arg icon "$icon" --arg detail "$(t "On · click to allow idle" "Ligado · clique para desligar")" \
+      '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
+  else
+    line=$(jq -nc --arg text "$(t "Stay awake" "Manter acordado")" --arg icon "$icon" --arg detail "$(t "Off · click to stay awake" "Desligado · clique para ligar")" \
+      '{icon: $icon, switch: true, on: false, text: $text, detail: $detail}')
+  fi
+  if [[ $line != "$last" ]]; then
+    last=$line
+    echo "$line"
+  fi
+  inotifywait -qq -e create,delete,moved_to,moved_from "$indicators_dir" 2>/dev/null || sleep 5
+done

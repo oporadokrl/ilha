@@ -1,10 +1,11 @@
 #!/bin/bash
-# What Omarchy's bar indicators show, in one item while any is on: stay
-# awake, night light, reminders, a screen recording, passwordless sudo or
+# What Omarchy's bar indicators show, in one item while any is on: night
+# light, reminders, a screen recording, passwordless sudo or
 # login. A recording or a passwordless grant is urgent. Click it to stop the
-# recording, or else to turn off staying awake, or else the night light.
+# recording, or else to turn off the night light. Stay awake has a switch of
+# its own (the stay-awake example).
 #
-# Stay awake and reminders are files, watched, so they show at once. Night
+# Reminders are files, watched, so they show at once. Night
 # light, recording and passwordless have no event to wait on (Omarchy's bar
 # hears of them over its own IPC), so those are checked every few seconds.
 command -v inotifywait >/dev/null || { echo "indicators: inotifywait isn't installed" >&2; exit 1; }
@@ -18,7 +19,6 @@ every=5
 [[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
-stay_awake() { [[ -f $indicators_dir/stay-awake ]]; }
 night_light() {
   local temperature
   temperature=$(hyprctl hyprsunset temperature 2>/dev/null) || return 1
@@ -32,8 +32,6 @@ while read -r line; do
   [[ $line == click ]] || continue
   if recording; then
     setsid omarchy-capture-screenrecording --stop-recording >/dev/null 2>&1 &
-  elif stay_awake; then
-    setsid omarchy-toggle-idle >/dev/null 2>&1 &
   elif night_light; then
     setsid omarchy-toggle-nightlight >/dev/null 2>&1 &
   fi
@@ -50,9 +48,6 @@ while true; do
   fi
   if omarchy-setup-security-passwordless-login --active >/dev/null 2>&1; then
     glyphs+=($''); names+=("$(t "Passwordless login" "Login sem senha")"); urgent=true
-  fi
-  if stay_awake; then
-    glyphs+=($''); names+=("$(t "Staying awake" "Mantendo acordado")")
   fi
   if night_light; then
     glyphs+=($'\U000F050E'); names+=("$(t "Night light" "Luz noturna")")

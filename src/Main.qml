@@ -41,13 +41,19 @@ ApplicationWindow {
         return notes.find(note => note.id === id) || null
     }
     // Everything the open island lists, notifications first; a banner alone.
+    readonly property var tileItems: items.filter(item => !item.switch)
+    readonly property var switches: items.filter(item => item.switch)
     readonly property var rows: banner !== null
         ? [{ kind: "note", data: banner }]
-        : notes.map(note => ({ kind: "note", data: note })).concat(items.map(item => ({ kind: "plugin", data: item })))
+        : notes.map(note => ({ kind: "note", data: note }))
+            .concat(tileItems.map(item => ({ kind: "plugin", data: item })))
+            .concat(switches.map(item => ({ kind: "plugin", data: item })))
     // In the small island: the clock (and anything else that asks) as text,
     // the rest as icons.
     readonly property var always: items.filter(item => item.always && item.id !== featured.id)
-    readonly property var others: items.filter(item => !item.always && item.id !== featured.id)
+    // A switch shows in the small island only while it is on.
+    readonly property var others: items.filter(item => !item.always && item.id !== featured.id
+                                                     && (!item.switch || item.on))
 
     function expand() { pinned = true }
     // The notifications key: a second press closes what the first opened.
@@ -66,9 +72,10 @@ ApplicationWindow {
     }
     // Up and down: one notification at a time, or a row of four tiles.
     function step(direction) {
-        const inTiles = selected >= notes.length && banner === null
+        const first = notes.length, end = notes.length + tileItems.length
+        const inTiles = selected >= first && selected < end && banner === null
         const next = selected + direction * 4
-        if (inTiles && next >= notes.length && next < rows.length)
+        if (inTiles && next >= first && next < end)
             return direction * 4
         return direction
     }
@@ -316,7 +323,7 @@ ApplicationWindow {
                     GridLayout {
                         id: tiles
                         objectName: "tiles"
-                        visible: win.banner === null && win.items.length > 0
+                        visible: win.banner === null && win.tileItems.length > 0
                         Layout.fillWidth: true
                         Layout.topMargin: win.notes.length > 0 ? 6 : 0
                         columns: 4
@@ -324,7 +331,7 @@ ApplicationWindow {
                         columnSpacing: 6
 
                         Repeater {
-                            model: win.banner === null ? win.items : []
+                            model: win.banner === null ? win.tileItems : []
                             delegate: Rectangle {
                                 id: tile
                                 required property var modelData
@@ -395,6 +402,50 @@ ApplicationWindow {
                         }
                     }
 
+                    // The switches: small round buttons, lit while on.
+                    Flow {
+                        objectName: "switches"
+                        visible: win.banner === null && win.switches.length > 0
+                        Layout.fillWidth: true
+                        Layout.topMargin: 2
+                        spacing: 6
+
+                        Repeater {
+                            model: win.banner === null ? win.switches : []
+                            delegate: Rectangle {
+                                id: toggle
+                                required property var modelData
+                                required property int index
+                                readonly property int rowIndex: win.notes.length + win.tileItems.length + index
+                                readonly property bool chosen: rowIndex === win.selected
+                                objectName: "switch"
+                                width: 34
+                                height: 34
+                                radius: 17
+                                color: modelData.on ? win.tint(modelData)
+                                     : chosen ? theme.colors.selection : Qt.alpha(theme.colors.selection, 0.35)
+                                border.width: chosen ? 2 : 0
+                                border.color: theme.foreground
+
+                                HoverHandler { onHoveredChanged: if (hovered) win.selected = toggle.rowIndex }
+                                TapHandler {
+                                    onTapped: {
+                                        win.selected = toggle.rowIndex
+                                        backend.activate(toggle.modelData.id)
+                                    }
+                                }
+                                Label {
+                                    anchors.centerIn: parent
+                                    textFormat: Text.PlainText
+                                    text: win.glyph(toggle.modelData) || "•"
+                                    color: toggle.modelData.on ? theme.accentForeground : theme.foreground
+                                    opacity: toggle.modelData.on ? 1 : 0.7
+                                    font.pixelSize: 15
+                                }
+                            }
+                        }
+                    }
+
                     // What the chosen tile says in full.
                     Label {
                         objectName: "tileDetail"
@@ -402,7 +453,7 @@ ApplicationWindow {
                             const row = win.rows[win.selected]
                             return row && row.kind === "plugin" ? row.data : null
                         }
-                        visible: tiles.visible
+                        visible: tiles.visible || win.switches.length > 0 && win.banner === null
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
                         Layout.rightMargin: 4

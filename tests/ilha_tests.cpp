@@ -243,6 +243,28 @@ private slots:
         QCOMPARE(ids(backend), QStringList({"mail", "volume", "battery", "clock"}));
     }
 
+    void aSwitchIsAControlNotNews() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        backend.push("awake", R"({"text": "Stay awake", "switch": true, "on": false, "priority": 50})");
+        // Listed, but never the one in front, however high it ranks.
+        QCOMPARE(ids(backend), QStringList({"awake"}));
+        QVERIFY(backend.featured().isEmpty());
+        backend.push("clock", R"({"text": "12:00", "priority": -10})");
+        QCOMPARE(backend.featured().value("id").toString(), QString("clock"));
+        auto awake = [&] {
+            for (const QVariant &item : backend.items())
+                if (item.toMap().value("id") == "awake")
+                    return item.toMap();
+            return QVariantMap();
+        };
+        QVERIFY(awake().value("switch").toBool());
+        QVERIFY(!awake().value("on").toBool());
+        backend.push("awake", R"({"text": "Staying awake", "switch": true, "on": true})");
+        QVERIFY(awake().value("on").toBool());
+        QCOMPARE(backend.featured().value("id").toString(), QString("clock"));
+    }
+
     void aTimeoutHidesTheStatus() {
         QTemporaryDir dir;
         Backend backend(dir.path(), false);
@@ -311,11 +333,11 @@ private slots:
         QTemporaryDir dir;
         {
             Backend backend(dir.path() + "/plugins", true);
-            for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents"})
+            for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake"})
                 QVERIFY2(QFileInfo(dir.path() + "/plugins/" + name).isExecutable(), qPrintable(name));
         }
         // A folder the user emptied stays empty.
-        for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents"})
+        for (const QString name : {"clock", "volume", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake"})
             QVERIFY(QFile::remove(dir.path() + "/plugins/" + name));
         Backend again(dir.path() + "/plugins", true);
         QVERIFY(QDir(dir.path() + "/plugins").isEmpty());

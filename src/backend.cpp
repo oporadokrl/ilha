@@ -338,6 +338,9 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["urgent"] = plugin.state.value("urgent").toBool();
     // Always in the small island as text, not just an icon: the clock.
     item["always"] = plugin.state.value("always").toBool();
+    // A switch: a small round button under the tiles, lit while it is on.
+    item["switch"] = plugin.state.value("switch").toBool();
+    item["on"] = plugin.state.value("on").toBool();
     item["priority"] = plugin.state.value("priority").toInt();
     const QVariant progress = plugin.state.value("progress");
     item["progress"] = progress.isValid() ? std::clamp(progress.toDouble(), 0.0, 1.0) : -1.0;
@@ -380,7 +383,7 @@ QVariantMap Backend::featured() const {
         return std::make_tuple(urgent, fresh, fresh ? p->order : 0, p->state.value("priority").toInt());
     };
     for (const Plugin &plugin : m_plugins) {
-        if (!visible(plugin))
+        if (!visible(plugin) || plugin.state.value("switch").toBool())
             continue;
         if (!best || rank(&plugin) > rank(best) || (rank(&plugin) == rank(best) && plugin.id < best->id))
             best = &plugin;
