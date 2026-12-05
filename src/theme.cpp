@@ -1,6 +1,10 @@
 // Theme watching follows Omacut (MIT, David Heinemeier Hansson).
 #include "theme.h"
 
+#include <QSet>
+#include <algorithm>
+#include <cmath>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -43,9 +47,13 @@ double luminance(const QColor &c) {
 
 } // namespace
 
-Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
+Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents,
+             const QString &userShell)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory),
+      m_userShell(!userShell.isEmpty() ? userShell
+                  : directory.isEmpty() ? QDir::homePath() + "/.config/omarchy/shell.toml"
+                                        : directory + "/user-shell.toml") {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -198,7 +206,8 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/shell.toml", m_userShell, QFileInfo(m_userShell).absolutePath()};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -206,9 +215,128 @@ void Theme::reload() {
 
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
-        m_colors = palette.colors;
-        m_light = light;
+    // The theme's shell.toml, with the user's keys over it, as the shell merges them.
+    QHash<QString, QString> values = readShell(m_directory + "/theme/shell.toml");
+    const QHash<QString, QString> user = readShell(m_userShell);
+    for (auto it = user.cbegin(); it != user.cend(); ++it)
+        values.insert(it.key(), it.value());
+    const bool paletteChanged = palette.colors != m_colors || light != m_light;
+    m_colors = palette.colors;
+    m_light = light;
+    const QVariantMap shell = resolveShell(values);
+    if (paletteChanged || shell != m_shell) {
+        m_shell = shell;
         emit changed();
     }
+}
+
+// The same walk as the shell's own: quoted strings, bare numbers, bare width
+// lists and bare role names, under [sections], with trailing comments.
+QHash<QString, QString> Theme::readShell(const QString &path) {
+    QHash<QString, QString> values;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return values;
+    static const QRegularExpression sectionLine(R"(^\[([A-Za-z0-9_-]+)\]\s*(#.*)?$)");
+    static const QRegularExpression quoted(R"re(^([A-Za-z0-9_-]+)\s*=\s*["']([^"']+)["']\s*(#.*)?$)re");
+    static const QRegularExpression bare(
+        R"(^([A-Za-z0-9_-]+)\s*=\s*(-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){0,3}|[A-Za-z][A-Za-z0-9_-]*)\s*(#.*)?$)");
+    QString section;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+        if (const auto match = sectionLine.match(line); match.hasMatch()) {
+            section = match.captured(1);
+            continue;
+        }
+        auto match = quoted.match(line);
+        if (!match.hasMatch())
+            match = bare.match(line);
+        if (match.hasMatch() && !section.isEmpty())
+            values.insert(section + "." + match.captured(1), match.captured(2));
+    }
+    return values;
+}
+
+QVariantMap Theme::resolveShell(const QHash<QString, QString> &values) const {
+    // A color, a role, another key ("hyprland.active-border"), or a Hyprland
+    // gradient, whose first stop stands for it.
+    auto flat = [&](QString value, const QColor &fallback) -> QColor {
+        QSet<QString> seen;
+        for (;;) {
+            const QStringList parts = value.trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+            QString token;
+            for (const QString &part : parts)
+                if (!part.endsWith("deg")) {
+                    token = part;
+                    break;
+                }
+            const QString role = token.toLower();
+            if (values.contains(role) && !seen.contains(role)) {
+                seen.insert(role);
+                value = values.value(role);
+                continue;
+            }
+            if (role == "foreground" || role == "text")
+                return foreground();
+            if (role == "accent")
+                return accent();
+            if (role == "urgent")
+                return color("red");
+            if (role == "muted")
+                return color("muted");
+            if (role == "background")
+                return background();
+            if (role == "transparent")
+                return Qt::transparent;
+            // Hyprland's rgba(rrggbbaa) and rgb(rrggbb), and #rrggbb[aa].
+            static const QRegularExpression hypr(R"(^rgba?\(([0-9a-fA-F]{6})([0-9a-fA-F]{2})?\)$)");
+            if (const auto match = hypr.match(token); match.hasMatch()) {
+                QColor parsed("#" + match.captured(1));
+                if (!match.captured(2).isEmpty())
+                    parsed.setAlpha(match.captured(2).toInt(nullptr, 16));
+                return parsed;
+            }
+            static const QRegularExpression hex(R"(^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$)");
+            if (const auto match = hex.match(token); match.hasMatch()) {
+                QColor parsed("#" + match.captured(1));
+                if (!match.captured(2).isEmpty())
+                    parsed.setAlpha(match.captured(2).toInt(nullptr, 16));
+                return parsed;
+            }
+            return fallback;
+        }
+    };
+    auto number = [&](const QString &key, double fallback) {
+        bool ok = false;
+        const double value = values.value(key).split(' ').value(0).toDouble(&ok);
+        return ok && std::isfinite(value) ? value : fallback;
+    };
+    auto composed = [&](const QString &key, const QString &alphaKey, const QColor &fallback, double alpha) {
+        QColor result = flat(values.value(key), fallback);
+        result.setAlphaF(result.alphaF() * std::clamp(number(alphaKey, alpha), 0.0, 1.0));
+        return result;
+    };
+    auto width = [&](const QString &key, int fallback) {
+        return std::max(0, int(std::lround(number(key, fallback))));
+    };
+
+    QVariantMap shell;
+    shell["surface"] = composed("notifications.background", "notifications.background-alpha", background(), 1.0);
+    shell["text"] = flat(values.value("notifications.text"), foreground());
+    shell["border"] = composed("notifications.border", "notifications.border-alpha", accent(), 1.0);
+    shell["borderWidth"] = width("notifications.border-width", 2);
+    shell["bar"] = composed("bar.background", "bar.background-alpha", background(), 1.0);
+    shell["controlFill"] = composed("controls.normal-color", "controls.normal-fill-alpha", foreground(), 0.04);
+    shell["controlBorder"] = composed("controls.normal-border", "controls.normal-border-alpha", foreground(), 0.4);
+    const int controlBorderWidth = width("controls.normal-border-width", 1);
+    shell["controlBorderWidth"] = controlBorderWidth;
+    shell["hoverFill"] = composed("controls.hover-cursor-color", "controls.hover-cursor-fill-alpha", foreground(), 0.08);
+    shell["hoverBorder"] = composed("controls.hover-cursor-border", "controls.hover-cursor-border-alpha", foreground(), 0.25);
+    shell["hoverBorderWidth"] = width("controls.hover-cursor-border-width", controlBorderWidth);
+    shell["selectedFill"] = composed("controls.selected-color", "controls.selected-fill-alpha", foreground(), 0.18);
+    shell["selectedBorder"] = composed("controls.selected-border", "controls.selected-border-alpha", foreground(), 1.0);
+    shell["selectedBorderWidth"] = width("controls.selected-border-width", 0);
+    return shell;
 }

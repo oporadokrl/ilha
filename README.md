@@ -20,7 +20,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 - **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, music, coding-agent limits, system updates, and Omarchy's indicators.
 - **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications show as one-line banners that open in full under the pointer, with their pictures, actions, and Do Not Disturb.
 - **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit.
-- **Made for Omarchy.** It follows the theme (light or dark) and the language live, uses Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
+- **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
 - **Out of the way.** It takes the pointer only where it is drawn. It takes the keyboard only when you open it on purpose, so a pointer passing over the bar never steals the keyboard from the window you are typing in.
 
 ## Install

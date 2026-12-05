@@ -18,8 +18,8 @@ ApplicationWindow {
 
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
+    Material.background: theme.shell.surface
+    Material.foreground: theme.shell.text
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
@@ -285,10 +285,15 @@ ApplicationWindow {
             // slower to become a capsule again as it closes.
             Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 320; easing.type: Easing.OutCubic } }
             radius: Math.min(height / 2, corner)
-            color: theme.background
-            border.width: 1
-            border.color: win.featured.urgent || (win.featured.error || "") !== ""
-                || (win.banner !== null && win.banner.critical) ? theme.colors.red : theme.colors.selection
+            // Drawn as the shell draws its notifications: their surface, and
+            // once open their border, which follows Hyprland's active border.
+            // Closed, it sits on the bar with the faint border of a control.
+            readonly property bool alarmed: win.featured.urgent || (win.featured.error || "") !== ""
+                || (win.banner !== null && win.banner.critical)
+            color: theme.shell.surface
+            border.width: win.expanded || win.splashing ? Math.max(1, theme.shell.borderWidth) : 1
+            border.color: alarmed ? theme.colors.red : win.expanded || win.splashing ? theme.shell.border : theme.shell.hoverBorder
+            Behavior on border.color { ColorAnimation { duration: 200 } }
             clip: true
 
             // A spring, as a phone's island moves: growing, quick and a touch
@@ -377,7 +382,7 @@ ApplicationWindow {
                 width: parent.width - parent.height
                 height: 2
                 radius: 1
-                color: theme.colors.selection
+                color: theme.shell.hoverFill
                 Rectangle {
                     width: parent.width * Math.max(0, win.news !== null ? win.news.progress : 0)
                     height: parent.height
@@ -524,9 +529,12 @@ ApplicationWindow {
                                 Layout.preferredWidth: 1
                                 Layout.preferredHeight: 84
                                 radius: Math.min(6, theme.radius)
-                                color: chosen ? theme.colors.selection : Qt.alpha(theme.colors.selection, 0.35)
-                                border.width: modelData.urgent || modelData.error !== "" ? 1 : 0
-                                border.color: win.tint(modelData)
+                                // A control of the shell's: its fill and border at rest, and
+                                // the pointer's under it or the arrows on it.
+                                readonly property bool alarmed: modelData.urgent || modelData.error !== ""
+                                color: chosen ? theme.shell.hoverFill : theme.shell.controlFill
+                                border.width: alarmed ? 1 : chosen ? theme.shell.hoverBorderWidth : theme.shell.controlBorderWidth
+                                border.color: alarmed ? win.tint(modelData) : chosen ? theme.shell.hoverBorder : theme.shell.controlBorder
 
                                 HoverHandler {
                                     onHoveredChanged: if (hovered) { win.selected = tile.rowIndex; win.byKeyboard = false }
@@ -606,9 +614,10 @@ ApplicationWindow {
                                 height: 34
                                 radius: 17
                                 color: modelData.on ? win.tint(modelData)
-                                     : chosen ? theme.colors.selection : Qt.alpha(theme.colors.selection, 0.35)
-                                border.width: chosen ? 2 : 0
-                                border.color: theme.foreground
+                                     : chosen ? theme.shell.hoverFill : theme.shell.controlFill
+                                border.width: modelData.on && !chosen ? 0
+                                    : chosen ? Math.max(1, theme.shell.hoverBorderWidth) : theme.shell.controlBorderWidth
+                                border.color: modelData.on ? theme.shell.text : chosen ? theme.shell.hoverBorder : theme.shell.controlBorder
 
                                 HoverHandler { onHoveredChanged: if (hovered) win.selected = toggle.rowIndex }
                                 TapHandler {
@@ -1102,9 +1111,9 @@ ApplicationWindow {
             Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             clip: true
             radius: Math.min(6, theme.radius)
-            color: index_ === win.selected ? theme.colors.selection : "transparent"
-            border.width: data_.critical ? 1 : 0
-            border.color: theme.colors.red
+            color: index_ === win.selected ? theme.shell.hoverFill : "transparent"
+            border.width: data_.critical ? 1 : index_ === win.selected ? theme.shell.hoverBorderWidth : 0
+            border.color: data_.critical ? theme.colors.red : theme.shell.hoverBorder
 
             HoverHandler {
                 id: noteHover
@@ -1393,7 +1402,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     implicitHeight: rowLayout.implicitHeight + 12
                     radius: Math.min(6, theme.radius)
-                    color: modelData.clickable && rowHover.hovered ? theme.colors.selection : "transparent"
+                    color: modelData.clickable && rowHover.hovered ? theme.shell.hoverFill : "transparent"
 
                     HoverHandler {
                         id: rowHover
@@ -1457,8 +1466,9 @@ ApplicationWindow {
         focus: true
         padding: 20
         background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
+            color: theme.shell.surface
+            border.color: theme.shell.border
+            border.width: Math.max(1, theme.shell.borderWidth)
             radius: theme.radius
         }
 

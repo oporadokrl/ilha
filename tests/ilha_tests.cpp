@@ -831,6 +831,44 @@ private slots:
         QVERIFY(theme.light());
     }
 
+    // The island draws as the shell does, from the theme's shell.toml with the
+    // user's keys over it.
+    void themeFollowsTheShellsSurfaces() {
+        QTemporaryDir dir;
+        QVERIFY(QDir().mkpath(dir.path() + "/theme"));
+        auto write = [](const QString &path, const QByteArray &text) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        write(dir.path() + "/theme/colors.toml", "background = \"#101010\"\nforeground = \"#e0e0e0\"\naccent = \"#3366ff\"\n");
+        write(dir.path() + "/theme/shell.toml",
+              "[hyprland]\nactive-border = \"rgba(33ccffee) rgba(00ff99ee) 45deg\"\n"
+              "[notifications]\nbackground = \"#202020\"\nbackground-alpha = 0.5 # half\n"
+              "border = \"hyprland.active-border\"\nborder-width = 3\n"
+              "[controls]\nnormal-color = foreground\nnormal-fill-alpha = 0.04\n");
+        Theme theme(dir.path());
+        auto shell = [&] { return theme.shell(); };
+        const QColor surface = shell().value("surface").value<QColor>();
+        QCOMPARE(surface.name(), QString("#202020"));
+        QVERIFY(qAbs(surface.alphaF() - 0.5) < 0.01);
+        // A gradient's first stop, through the key it names.
+        QCOMPARE(shell().value("border").value<QColor>().name(), QString("#33ccff"));
+        QCOMPARE(shell().value("borderWidth").toInt(), 3);
+        const QColor fill = shell().value("controlFill").value<QColor>();
+        QCOMPARE(fill.name(), QString("#e0e0e0"));
+        QVERIFY(qAbs(fill.alphaF() - 0.04) < 0.01);
+        // Missing keys fall back as the shell's do.
+        QCOMPARE(shell().value("controlBorderWidth").toInt(), 1);
+        QCOMPARE(shell().value("text").value<QColor>().name(), QString("#e0e0e0"));
+
+        // The user's own file wins, and is followed live.
+        QSignalSpy changed(&theme, &Theme::changed);
+        write(dir.path() + "/user-shell.toml", "[notifications]\nborder = \"#ff0000\"\n");
+        QTRY_COMPARE(shell().value("border").value<QColor>().name(), QString("#ff0000"));
+        QVERIFY(changed.count() >= 1);
+    }
+
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
