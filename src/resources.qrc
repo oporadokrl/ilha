@@ -8,5 +8,6 @@
         <file alias="examples/clock">examples/clock</file>
         <file alias="examples/volume">examples/volume</file>
         <file alias="examples/battery">examples/battery</file>
+        <file alias="examples/music">examples/music</file>
     </qresource>
 </RCC>

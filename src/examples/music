@@ -1,0 +1,85 @@
+#!/bin/bash
+# What's playing, from any player that speaks MPRIS (Spotify, browsers, mpv
+# with mpv-mpris, VLC, ...): in front for a moment when the track changes,
+# at the back of the list while paused. Click it to play or pause.
+# Waits on the players' D-Bus signals through `dbus-monitor`; it never polls.
+for tool in dbus-monitor busctl jq; do
+  command -v "$tool" >/dev/null || { echo "music: $tool isn't installed" >&2; exit 1; }
+done
+
+path=/org/mpris/MediaPlayer2
+player_interface=org.mpris.MediaPlayer2.Player
+
+players() {
+  busctl --user --json=short list 2>/dev/null |
+    jq -r '.[].name | select(startswith("org.mpris.MediaPlayer2."))'
+}
+
+status() {
+  busctl --user --json=short get-property "$1" $path $player_interface PlaybackStatus 2>/dev/null | jq -r .data
+}
+
+# The player to show: one that is playing, or else one that is paused.
+choose() {
+  local player paused=""
+  for player in $(players); do
+    case $(status "$player") in
+      Playing) echo "$player"; return ;;
+      Paused) [[ -z $paused ]] && paused=$player ;;
+    esac
+  done
+  [[ -n $paused ]] && echo "$paused"
+}
+
+# Clicks arrive on stdin. A loop sent to the background reads /dev/null
+# unless it is handed stdin by name.
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  player=$(choose)
+  [[ -n $player ]] && busctl --user call "$player" $path $player_interface PlayPause 2>/dev/null
+done <&3 &
+
+last="" last_track=""
+report() {
+  local player state metadata identity track line
+  player=$(choose)
+  if [[ -z $player ]]; then
+    line=""
+  else
+    state=$(status "$player")
+    metadata=$(busctl --user --json=short get-property "$player" $path $player_interface Metadata 2>/dev/null)
+    identity=$(busctl --user --json=short get-property "$player" $path org.mpris.MediaPlayer2 Identity 2>/dev/null | jq -r '.data // ""')
+    track=$(jq -r '.data["xesam:title"].data // ""' <<<"$metadata")
+    # jq builds the line, so a title with quotes in it stays valid JSON.
+    line=$(jq -c --arg state "$state" --arg identity "$identity" '
+      .data as $m
+      | ($m["xesam:title"].data // ($m["xesam:url"].data // "" | sub(".*/"; "") | @text)) as $title
+      | ([$m["xesam:artist"].data // [] | .[]] | join(", ")) as $artist
+      | ($m["xesam:album"].data // "") as $album
+      | {
+          icon: (if $state == "Playing" then "" else "" end),
+          text: (if $title == "" then $identity else $title end),
+          detail: ([$artist, $album] | map(select(. != "")) | join(" · ") | if . == "" then $identity else . end),
+          priority: (if $state == "Playing" then 3 else -20 end)
+        }' <<<"$metadata" 2>/dev/null)
+  fi
+  # Players signal in bursts; only a change in what is shown is a new line.
+  [[ $line == "$last" ]] && return
+  last=$line
+  # A new track while playing comes to the front for a moment.
+  if [[ -n $line && $state == Playing && -n $last_track && $track != "$last_track" ]]; then
+    echo "$(jq -c '.flash = true' <<<"$line")"
+  else
+    echo "$line"
+  fi
+  [[ -n $line ]] && last_track=$track
+}
+
+report
+dbus-monitor --session \
+  "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='$path'" \
+  "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'" |
+  while read -r event; do
+    [[ $event == signal* ]] && report
+  done

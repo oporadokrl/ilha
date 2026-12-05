@@ -6,10 +6,12 @@ command -v pactl >/dev/null || { echo "volume: pactl isn't installed" >&2; exit 
 
 current() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
 
-# Clicks arrive on stdin.
+# Clicks arrive on stdin. A loop sent to the background reads /dev/null
+# unless it is handed stdin by name.
+exec 3<&0
 while read -r line; do
   [[ $line == click ]] && wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
-done &
+done <&3 &
 
 last=$(current)
 pactl subscribe | while read -r event; do

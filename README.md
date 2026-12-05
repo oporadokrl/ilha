@@ -28,11 +28,11 @@ A plugin is any executable in `~/.config/ilha/plugins/`, in any language. The is
 | `flash`    | In front for a moment (`true` for 3 seconds, or a number of seconds), then back in its place. |
 | `timeout`  | Gone after this many seconds, and in front until then, like a volume change. |
 
-A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it, writes `click` to its stdin. The folder is watched: a plugin added, edited, or deleted is started, restarted, or stopped at once. A plugin that exits with an error is shown with the last line it wrote to stderr; one that exits cleanly keeps what it last said.
+A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it, writes `click` to its stdin. A bash plugin that reads clicks in a loop sent to the background has to hand it stdin by name (`exec 3<&0` … `done <&3 &`): bash gives a background job `/dev/null` otherwise. The folder is watched: a plugin added, edited, or deleted is started, restarted, or stopped at once. A plugin that exits with an error is shown with the last line it wrote to stderr; one that exits cleanly keeps what it last said.
 
 Plugins should wait on events rather than poll: `pactl subscribe`, `upower --monitor`, `nmcli monitor`, `playerctl --follow`, `dbus-monitor`. Each runs in its own process group, which is stopped with the island.
 
-The first run puts three examples in the folder: `clock`, `volume` (shown for two seconds whenever it changes; click to mute), and `battery` (in front when the charger goes in or out, urgent when nearly empty).
+The first run puts four examples in the folder: `clock`; `volume` (shown for two seconds whenever it changes; click to mute); `battery` (in front when the charger goes in or out, urgent when nearly empty); and `music`, what any MPRIS player (Spotify, a browser, VLC, mpv with mpv-mpris) is playing, in front for a moment on a new track, at the back while paused; click to play or pause. It talks to the players over D-Bus with `dbus-monitor`, `busctl`, and `jq`, so it needs no `playerctl`.
 
 ### From outside a plugin
 
