@@ -1,8 +1,13 @@
 #!/bin/bash
-# The volume, for two seconds, whenever it changes. Click it to mute.
+# The volume, big across the island for a moment and in its tile for two
+# seconds, whenever it changes. Click it to mute.
 # Waits on PipeWire's events through `pactl subscribe`; it never polls.
 command -v wpctl >/dev/null || { echo "volume: wpctl isn't installed" >&2; exit 1; }
 command -v pactl >/dev/null || { echo "volume: pactl isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "volume: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 current() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
 
@@ -21,9 +26,21 @@ pactl subscribe | while read -r event; do
   last=$now
   level=$(awk '{ printf "%d", $2 * 100 + 0.5 }' <<<"$now")
   progress=$(awk '{ v = $2; if (v > 1) v = 1; print v }' <<<"$now")
+  # The whole island, big, for a moment: a speaker as loud as the level, or
+  # struck through and red when muted. Each change keeps it up a moment longer.
   if [[ $now == *MUTED* ]]; then
-    printf '{"icon": "", "text": "%s%%", "progress": %s, "color": "red", "timeout": 2, "priority": 5}\n' "$level" "$progress"
+    big=$'\U000F075F' color=red detail=$(t Muted Mudo)
+  elif ((level == 0)); then
+    big=$'\U000F0581' color="" detail=Volume
+  elif ((level < 34)); then
+    big=$'\U000F057F' color="" detail=Volume
+  elif ((level < 67)); then
+    big=$'\U000F0580' color="" detail=Volume
   else
-    printf '{"icon": "", "text": "%s%%", "progress": %s, "timeout": 2, "priority": 5}\n' "$level" "$progress"
+    big=$'\U000F057E' color="" detail=Volume
   fi
+  jq -nc --arg text "$level%" --argjson progress "$progress" --arg color "$color" \
+    --arg big "$big" --arg detail "$detail" \
+    '{icon: "\uf028", text: $text, progress: $progress, color: $color, timeout: 2, priority: 5,
+      splash: {icon: $big, detail: $detail, color: $color, seconds: 1.5}}'
 done

@@ -158,7 +158,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `calendar` | An event about to start (counting down from 15 minutes) or on now; its reminders, as notifications | Join the meeting |
 | `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out | |
-| `volume` | The volume, for two seconds whenever it changes | Mute |
+| `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted | Mute |
 | `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv) | Play or pause |
 | `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
