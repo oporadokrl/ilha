@@ -311,10 +311,21 @@ void Backend::apply(Plugin &plugin, const QByteArray &line) {
         });
         plugin.timeout->start(int(seconds * 1000));
     }
-    // The whole island, for a few seconds (true) or as many as it says.
+    // The whole island, for a few seconds (true), as many as it says (a
+    // number), or as an object: its own icon, text, detail and color over
+    // the plugin's, for "seconds".
     const QVariant splash = state.value("splash");
-    if (splash.isValid() && splash.toBool() && visible(plugin)) {
-        const double seconds = splash.typeId() == QMetaType::Bool ? 0 : std::clamp(splash.toDouble(), 0.0, 15.0);
+    const bool look = splash.typeId() == QMetaType::QVariantMap;
+    if (splash.isValid() && (look || splash.toBool()) && visible(plugin)) {
+        const QVariant time = look ? splash.toMap().value("seconds") : splash;
+        const double seconds = time.typeId() == QMetaType::Bool || !time.isValid() ? 0 : std::clamp(time.toDouble(), 0.0, 15.0);
+        m_splashLook.clear();
+        if (look) {
+            const QVariantMap given = splash.toMap();
+            for (const char *key : {"icon", "text", "detail", "color"})
+                if (given.contains(key))
+                    m_splashLook[key] = given.value(key).toString().left(key == QStringLiteral("detail") ? 300 : 200);
+        }
         m_splash = plugin.id;
         m_splashTimer.start(seconds > 0 ? int(seconds * 1000) : 4000);
         emit splashChanged();
@@ -454,7 +465,10 @@ QVariantMap Backend::splash() const {
     const auto it = m_plugins.constFind(m_splash);
     if (m_splash.isEmpty() || it == m_plugins.constEnd() || !visible(*it))
         return {};
-    return describe(*it);
+    QVariantMap item = describe(*it);
+    for (auto look = m_splashLook.cbegin(); look != m_splashLook.cend(); ++look)
+        item[look.key()] = look.value();
+    return item;
 }
 
 void Backend::endSplash() {

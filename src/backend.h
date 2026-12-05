@@ -103,6 +103,9 @@ private:
     QLocalServer m_server;
     qint64 m_counter = 0;
     QString m_splash;
+    // What the splash says in place of its plugin's own (an icon for the
+    // charger coming out), while the tile keeps its own.
+    QVariantMap m_splashLook;
     QTimer m_splashTimer;
     std::function<QByteArray(const QByteArray &)> m_commands;
 };

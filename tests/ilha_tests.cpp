@@ -334,6 +334,14 @@ private slots:
         QVERIFY(!backend.splash().isEmpty());
         backend.endSplash();
         QVERIFY(backend.splash().isEmpty());
+
+        // A splash of its own: its look over the plugin's, which the tile keeps.
+        backend.push("battery", R"({"text": "81%", "icon": "B", "splash": {"icon": "P", "detail": "Unplugged", "color": "yellow", "seconds": 0.3}})");
+        QCOMPARE(backend.splash().value("icon").toString(), QString("P"));
+        QCOMPARE(backend.splash().value("detail").toString(), QString("Unplugged"));
+        QCOMPARE(backend.splash().value("text").toString(), QString("81%"));
+        QCOMPARE(backend.items().first().toMap().value("icon").toString(), QString("B"));
+        QTRY_VERIFY(backend.splash().isEmpty());
     }
 
     void aTimeoutHidesTheStatus() {

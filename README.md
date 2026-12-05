@@ -48,7 +48,7 @@ A line that isn't JSON is shown as plain text. Clicking a plugin, or Enter on it
 
 A line can carry a panel that opens in the island when its tile is clicked, instead of the click going to the plugin: `"panel": "month"` is a month calendar (with a dot on each day listed in `"marks"`, as `YYYY-MM-DD`), and `"panel": [{"icon", "text", "detail", "click"}, ...]` lists up to twelve rows; a row with `"click": true` writes `click N` (counting from 0) to the plugin. `"action"` names a button at the foot of the panel that writes `click`. The examples use them: `clock` shows the month with the calendar's events marked and the next ones under it (`"rows"` beside `"panel": "month"`), `weather` five days, `agents` every limit.
 
-`"splash": true` (or a number of seconds, up to 15) takes the whole island for a moment, big, as a phone shows its charger: `battery` does it when the charger goes in. A click opens the island and ends it; a notification goes first.
+`"splash": true` (or a number of seconds, up to 15) takes the whole island for a moment, big, as a phone shows its charger: `battery` does it when the charger goes in. As an object, `{"icon", "text", "detail", "color", "seconds"}`, it shows that in place of the plugin's own, which the tile keeps: `battery` shows an unplugged plug when the charger comes out. A click opens the island and ends it; a notification goes first.
 
 Notifications show as one line, the title and as much of the body as fits, and open in full while the pointer rests on one or the arrows choose it; a critical one is always whole.
 
