@@ -5,6 +5,7 @@
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="i18n/pt-BR.json">i18n/pt-BR.json</file>
+        <file alias="store/index.json">../store/index.json</file>
         <file alias="examples/clock">examples/clock</file>
         <file alias="examples/volume">examples/volume</file>
         <file alias="examples/battery">examples/battery</file>

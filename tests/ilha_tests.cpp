@@ -1,3 +1,4 @@
+#include <QCryptographicHash>
 #include <QDBusArgument>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -25,6 +26,7 @@
 #include "backend.h"
 #include "notifications.h"
 #include "settings.h"
+#include "store.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -383,6 +385,118 @@ private slots:
         file.write("{not json");
         file.close();
         QVERIFY(!Settings(dir.path()).compactBattery());
+    }
+
+    // The store's catalog says what each plugin's file is, to the byte.
+    void theCatalogMatchesThePlugins() {
+        QFile index(QString(ILHA_SOURCE_DIR) + "/store/index.json");
+        QVERIFY(index.open(QIODevice::ReadOnly));
+        const QJsonArray plugins = QJsonDocument::fromJson(index.readAll()).object().value("plugins").toArray();
+        QVERIFY(plugins.size() >= 10);
+        for (const QJsonValue &value : plugins) {
+            const QJsonObject plugin = value.toObject();
+            QFile file(QString(ILHA_SOURCE_DIR) + "/" + plugin.value("file").toString());
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
+            const QByteArray data = file.readAll();
+            QVERIFY2(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex() == plugin.value("sha256").toString(),
+                     qPrintable(plugin.value("id").toString() + ": run bin/store-index"));
+            QCOMPARE(plugin.value("size").toInteger(), data.size());
+            QVERIFY(file.permissions() & QFileDevice::ExeOwner);
+            QVERIFY(!plugin.value("name").toObject().value("en").toString().isEmpty());
+        }
+        // Every bundled example is in it.
+        for (const QFileInfo &example : QDir(":/examples").entryInfoList())
+            QVERIFY2(std::any_of(plugins.begin(), plugins.end(), [&](const QJsonValue &plugin) {
+                         return plugin.toObject().value("id").toString() == example.fileName();
+                     }),
+                     qPrintable(example.fileName()));
+    }
+
+    void theStoreInstallsAndRemoves() {
+        QTemporaryDir dir;
+        const QString plugins = dir.path() + "/plugins";
+        // A repository with one plugin the island wasn't built with, and one
+        // whose file isn't what its catalog says.
+        const QByteArray hello = "#!/bin/sh\necho hello\nexec cat\n";
+        QVERIFY(QDir().mkpath(dir.path() + "/remote/store/plugins"));
+        QFile file(dir.path() + "/remote/store/plugins/hello");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(hello);
+        file.close();
+        QFile tampered(dir.path() + "/remote/store/plugins/tampered");
+        QVERIFY(tampered.open(QIODevice::WriteOnly));
+        tampered.write("#!/bin/sh\necho not what was listed\n");
+        tampered.close();
+        const QString hash = QCryptographicHash::hash(hello, QCryptographicHash::Sha256).toHex();
+        QFile index(dir.path() + "/remote/store/index.json");
+        QVERIFY(index.open(QIODevice::WriteOnly));
+        index.write(QJsonDocument(QJsonObject{{"plugins", QJsonArray{
+            QJsonObject{{"id", "hello"}, {"file", "store/plugins/hello"}, {"sha256", hash}, {"size", hello.size()},
+                        {"name", QJsonObject{{"en", "Hello"}}}},
+            QJsonObject{{"id", "tampered"}, {"file", "store/plugins/tampered"}, {"sha256", hash},
+                        {"name", QJsonObject{{"en", "Tampered"}}}},
+            QJsonObject{{"id", "../escape"}, {"file", "store/plugins/hello"}, {"sha256", hash}},
+            QJsonObject{{"id", "sneaky"}, {"file", "../../etc/passwd"}, {"sha256", hash}},
+        }}}).toJson());
+        index.close();
+
+        Store store(plugins, QUrl::fromLocalFile(dir.path() + "/remote/"), false);
+        auto ids = [](const QVariantList &list) {
+            QStringList out;
+            for (const QVariant &entry : list)
+                out << entry.toMap().value("id").toString();
+            return out;
+        };
+        QVERIFY(store.installed().isEmpty());
+        // The bundled examples, before the repository answers.
+        QVERIFY(ids(store.available()).contains("clock"));
+        QVERIFY(!ids(store.available()).contains("hello"));
+
+        // A bundled one installs from the binary, executable, as built.
+        store.install("clock");
+        QCOMPARE(ids(store.installed()), QStringList({"clock"}));
+        QVERIFY(!ids(store.available()).contains("clock"));
+        QFile installed(plugins + "/clock");
+        QVERIFY(installed.permissions() & QFileDevice::ExeOwner);
+        QFile bundled(":/examples/clock");
+        QVERIFY(installed.open(QIODevice::ReadOnly) && bundled.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), bundled.readAll());
+
+        // The repository's catalog adds what the island lacks, and nothing
+        // with an id or a file that could be a path.
+        store.refresh();
+        QTRY_VERIFY(!store.loading());
+        QCOMPARE(store.problem(), QString());
+        QVERIFY(ids(store.available()).contains("hello"));
+        QVERIFY(!ids(store.available()).contains("../escape"));
+        QVERIFY(!ids(store.available()).contains("sneaky"));
+
+        store.install("hello");
+        QTRY_COMPARE(store.busy(), QString());
+        QCOMPARE(store.problem(), QString());
+        QVERIFY(QFile::exists(plugins + "/hello"));
+
+        // A file that isn't what the catalog says is never written.
+        store.install("tampered");
+        QTRY_COMPARE(store.problem(), QString("mismatch"));
+        QVERIFY(!QFile::exists(plugins + "/tampered"));
+
+        store.remove("clock");
+        QVERIFY(!QFile::exists(plugins + "/clock"));
+        QCOMPARE(ids(store.installed()), QStringList({"hello"}));
+        QVERIFY(ids(store.available()).contains("clock"));
+        store.remove("../plugins/hello"); // not an id: nothing happens
+        QVERIFY(QFile::exists(plugins + "/hello"));
+    }
+
+    void theStoreSaysWhenItIsOffline() {
+        QTemporaryDir dir;
+        Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/nowhere/"), false);
+        store.refresh();
+        QTRY_VERIFY(!store.loading());
+        QCOMPARE(store.problem(), QString("offline"));
+        // The bundled ones are still there to install.
+        QVERIFY(!store.available().isEmpty());
     }
 
     void aTimeoutHidesTheStatus() {
@@ -876,6 +990,8 @@ private slots:
         engine.rootContext()->setContextProperty("notifications", &notes);
         Settings settings(dir.path() + "/config");
         engine.rootContext()->setContextProperty("settings", &settings);
+        Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
+        engine.rootContext()->setContextProperty("store", &store);
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1028,6 +1144,27 @@ private slots:
         window->setProperty("settingsOpen", false);
         QMetaObject::invokeMethod(window, "collapse");
         QTRY_VERIFY(!window->property("expanded").toBool());
+
+        // The store, under the settings: Install puts a plugin in the folder,
+        // and Escape goes back to the settings.
+        QTest::keyClick(window, 'S');
+        QTRY_VERIFY(window->property("settingsOpen").toBool());
+        auto *storeButton = item(window->contentItem(), "storeButton");
+        QVERIFY(storeButton);
+        QTest::qWait(1000);
+        QTest::mouseClick(window, Qt::LeftButton, {}, storeButton->mapToScene(QPointF(storeButton->width() / 2, storeButton->height() / 2)).toPoint());
+        QTRY_VERIFY(window->property("storeOpen").toBool());
+        QTRY_VERIFY(item(window->contentItem(), "storeView")->isVisible());
+        const qsizetype before = store.installed().size();
+        auto *install = item(window->contentItem(), "installButton");
+        QVERIFY(install);
+        QTest::qWait(1000);
+        QTest::mouseClick(window, Qt::LeftButton, {}, install->mapToScene(QPointF(install->width() / 2, install->height() / 2)).toPoint());
+        QTRY_COMPARE(store.installed().size(), before + 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("storeOpen").toBool());
+        QVERIFY(window->property("settingsOpen").toBool());
+        QMetaObject::invokeMethod(window, "collapse");
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

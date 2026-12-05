@@ -67,6 +67,8 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 **Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. The settings (the gear at the foot of the open island, or <kbd>S</kbd>) can put the battery on the other side, and set how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile. Settings are kept in `~/.config/ilha/settings.json`.
 
+**The plugin store**, at the foot of the settings (or <kbd>P</kbd>), lists the plugins installed, to remove, and the ones you don't have yet, to install. Removing moves a plugin to the trash. The plugins Ilha comes with install from Ilha itself, offline; others are listed in [`store/index.json`](store/index.json) here, and are downloaded and installed only when their size and SHA-256 match it. To add one, put it in `store/plugins/`, list it in the index, and run `bin/store-index`.
+
 **Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on.
 
 **Notifications** arrive as a banner for five seconds, or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it.
@@ -85,6 +87,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 | <kbd>C</kbd> | Clear all notifications |
 | <kbd>D</kbd> | Turn Do Not Disturb on or off |
 | <kbd>S</kbd> | Open the settings |
+| <kbd>P</kbd> | Open the plugin store |
 | <kbd>O</kbd> | Open the plugins folder |
 | <kbd>R</kbd> | Restart the plugins |
 | <kbd>?</kbd> | Show the shortcuts |
@@ -161,6 +164,8 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |
+| `network` (store) | The Wi-Fi and its signal, or a cable; red when offline | Every connection, and open the network settings |
+| `system` (store) | How busy the processor is, and the memory in use | Memory, swap, load and uptime, and open btop |
 
 ## License
 

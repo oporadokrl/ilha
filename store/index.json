@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "clock",
+      "icon": "",
+      "file": "src/examples/clock",
+      "name": {
+        "en": "Clock",
+        "pt-BR": "Relógio"
+      },
+      "description": {
+        "en": "The date and time, always beside the island; click it for the month and your next events.",
+        "pt-BR": "A data e a hora, sempre na ilha; clique para ver o mês e os próximos eventos."
+      },
+      "sha256": "b596720c6a24596a5339a519b992200236bd47b569b55093153133e8b43c179a",
+      "size": 4560
+    },
+    {
+      "id": "calendar",
+      "icon": "",
+      "file": "src/examples/calendar",
+      "name": {
+        "en": "Calendar",
+        "pt-BR": "Calendário"
+      },
+      "description": {
+        "en": "Counts down to your next event and reminds you of it, from Omarchy's calendar sync.",
+        "pt-BR": "Contagem regressiva e lembretes dos seus eventos, da sincronização de agenda do Omarchy."
+      },
+      "sha256": "75ac49e351339df5f06741726b7158bcc0c881d6db99db63f8fc0f746cfc3694",
+      "size": 7138
+    },
+    {
+      "id": "weather",
+      "icon": "󰖕",
+      "file": "src/examples/weather",
+      "name": {
+        "en": "Weather",
+        "pt-BR": "Tempo"
+      },
+      "description": {
+        "en": "The weather where Omarchy's is set, with the next five days.",
+        "pt-BR": "O tempo onde o Omarchy está configurado, com os próximos cinco dias."
+      },
+      "sha256": "7984206a7648d477fe50193e191a63fea3874362802677cf2d6422cfbc24abfb",
+      "size": 5030
+    },
+    {
+      "id": "battery",
+      "icon": "",
+      "file": "src/examples/battery",
+      "name": {
+        "en": "Battery",
+        "pt-BR": "Bateria"
+      },
+      "description": {
+        "en": "The charge, with a big splash when the charger goes in or comes out.",
+        "pt-BR": "A carga, com um destaque grande ao conectar ou desconectar o carregador."
+      },
+      "sha256": "9f2fff10b8759cb457992f849c677a78a0b80d63aecdfe367d79d15e95d32cf2",
+      "size": 3011
+    },
+    {
+      "id": "volume",
+      "icon": "",
+      "file": "src/examples/volume",
+      "name": {
+        "en": "Volume",
+        "pt-BR": "Volume"
+      },
+      "description": {
+        "en": "The volume for two seconds whenever it changes; click to mute.",
+        "pt-BR": "O volume por dois segundos sempre que muda; clique para silenciar."
+      },
+      "sha256": "c2f7a936d88c4051c56ca36784133926f4496dd82372dfc17647a8a9ce4ce7c5",
+      "size": 1229
+    },
+    {
+      "id": "music",
+      "icon": "",
+      "file": "src/examples/music",
+      "name": {
+        "en": "Music",
+        "pt-BR": "Música"
+      },
+      "description": {
+        "en": "What any media player is playing; click to play or pause.",
+        "pt-BR": "O que qualquer player está tocando; clique para tocar ou pausar."
+      },
+      "sha256": "9e8594768b3de83648de3342b23141c62a48fe074d7a5e5ab738ca5c7de61e45",
+      "size": 3365
+    },
+    {
+      "id": "agents",
+      "icon": "󰚩",
+      "file": "src/examples/agents",
+      "name": {
+        "en": "Coding agents",
+        "pt-BR": "Agentes de IA"
+      },
+      "description": {
+        "en": "How close Claude, Codex and Gemini are to their usage limits.",
+        "pt-BR": "Quão perto Claude, Codex e Gemini estão dos limites de uso."
+      },
+      "sha256": "42e4f5eadc59a9d9b96314cf61793295bb24d4b8e043665c12abf1668857b6b9",
+      "size": 5976
+    },
+    {
+      "id": "update",
+      "icon": "",
+      "file": "src/examples/update",
+      "name": {
+        "en": "Updates",
+        "pt-BR": "Atualizações"
+      },
+      "description": {
+        "en": "Tells you when an Omarchy update is ready; click to update.",
+        "pt-BR": "Avisa quando há atualização do Omarchy; clique para atualizar."
+      },
+      "sha256": "3bbb4d9eb20ab97198e71edab088cc093a289186434c016ff02d1b423322f044",
+      "size": 1411
+    },
+    {
+      "id": "indicators",
+      "icon": "󰔎",
+      "file": "src/examples/indicators",
+      "name": {
+        "en": "Indicators",
+        "pt-BR": "Indicadores"
+      },
+      "description": {
+        "en": "Night light, reminders, screen recording, and passwordless sudo or login.",
+        "pt-BR": "Luz noturna, lembretes, gravação de tela e sudo ou login sem senha."
+      },
+      "sha256": "c969ee2ab239dc954adfa15532a32df1cc423be59521ded361a1afa8ee2af513",
+      "size": 3096
+    },
+    {
+      "id": "stay-awake",
+      "icon": "",
+      "file": "src/examples/stay-awake",
+      "name": {
+        "en": "Stay awake",
+        "pt-BR": "Manter acordado"
+      },
+      "description": {
+        "en": "A switch that keeps the computer from sleeping.",
+        "pt-BR": "Um botão que impede o computador de dormir."
+      },
+      "sha256": "c804c8c7e311f050101f715aef3a11a3c20f6c4f3d201c88b9aa1b6e40e2fc46",
+      "size": 1601
+    },
+    {
+      "id": "network",
+      "icon": "󰖩",
+      "file": "store/plugins/network",
+      "name": {
+        "en": "Network",
+        "pt-BR": "Rede"
+      },
+      "description": {
+        "en": "The Wi-Fi you are on and its signal, or a cable; red when offline.",
+        "pt-BR": "O Wi-Fi conectado e o sinal, ou o cabo; vermelho quando sem rede."
+      },
+      "sha256": "df39a74edd800eabbfdad8c3546ffa0659d326c8754bf7a89085dfd36b2bcd32",
+      "size": 3183
+    },
+    {
+      "id": "system",
+      "icon": "",
+      "file": "store/plugins/system",
+      "name": {
+        "en": "System",
+        "pt-BR": "Sistema"
+      },
+      "description": {
+        "en": "How busy the processor is and how much memory is in use.",
+        "pt-BR": "O uso do processador e da memória."
+      },
+      "sha256": "6a295a635a11799a6e0eaaa09b0ce909d3e954cd38816cf9e9efb4bb022f6aae",
+      "size": 3126
+    }
+  ]
+}

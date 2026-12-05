@@ -31,6 +31,8 @@ target_link_libraries(ilha PRIVATE ilha_core)
 enable_testing()
 add_executable(ilha_tests tests/ilha_tests.cpp src/resources.qrc)
 target_link_libraries(ilha_tests PRIVATE ilha_core Qt6::Test)
+# The store's tests check the catalog against the plugins' files.
+target_compile_definitions(ilha_tests PRIVATE ILHA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME ilha_tests COMMAND ilha_tests)
 set_tests_properties(ilha_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

@@ -1,0 +1,72 @@
+#!/bin/bash
+# The network: the Wi-Fi it is on and how strong, a cable, or nothing at all
+# (in red). Click it for every connection, and to open the network settings.
+# Waits on NetworkManager's own events through `nmcli monitor`; it never polls.
+command -v nmcli >/dev/null || { echo "network: nmcli isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "network: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  if command -v omarchy-launch-or-focus-tui >/dev/null; then
+    setsid omarchy-launch-or-focus-tui nmtui >/dev/null 2>&1 &
+  else
+    setsid xdg-terminal-exec nmtui >/dev/null 2>&1 &
+  fi
+done <&3 &
+
+wifi_icon() {
+  local signal=$1
+  if ((signal >= 75)); then printf '\U000F0928'
+  elif ((signal >= 50)); then printf '\U000F0925'
+  elif ((signal >= 25)); then printf '\U000F0922'
+  else printf '\U000F091F'; fi
+}
+
+last=""
+report() {
+  local icon text detail color="" panel="[]" device type state connection signal=""
+  # The devices that matter: Wi-Fi and cables, not bridges, loopback or VPN plumbing.
+  local wifi="" wired=""
+  while IFS=: read -r device type state connection; do
+    [[ $state == connected ]] || continue
+    case $type in
+      wifi) [[ -z $wifi ]] && wifi=$connection ;;
+      ethernet) [[ -z $wired ]] && wired=$connection ;;
+    esac
+    [[ $type == wifi || $type == ethernet ]] || continue
+    panel=$(jq -c --arg icon "$([[ $type == wifi ]] && printf '\U000F05A9' || printf '\U000F0200')" \
+      --arg text "$connection" --arg detail "$device · $([[ $type == wifi ]] && echo Wi-Fi || t Cable Cabo)" \
+      '. + [{icon: $icon, text: $text, detail: $detail}]' <<<"$panel")
+  done < <(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null)
+
+  if [[ -n $wifi ]]; then
+    signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }')
+    [[ $signal =~ ^[0-9]+$ ]] || signal=0
+    icon=$(wifi_icon "$signal"); text=$wifi; detail="Wi-Fi · $(t Signal Sinal) $signal%"
+  elif [[ -n $wired ]]; then
+    icon=$'\U000F0200'; text=$(t Cable Cabo); detail=$wired
+  else
+    icon=$'\U000F092E'; text=$(t Offline "Sem rede"); detail=$(t "Not connected" "Desconectado"); color=red
+  fi
+  local line
+  line=$(jq -nc --arg icon "$icon" --arg text "$text" --arg detail "$detail" --arg color "$color" \
+    --argjson panel "$panel" --arg action "$(t "Network settings" "Configurações de rede")" \
+    --argjson progress "$([[ -n $signal ]] && awk -v s="$signal" 'BEGIN { print s / 100 }' || echo -1)" \
+    '{icon: $icon, text: $text, detail: $detail, color: $color, priority: -8, action: $action}
+     + (if $progress >= 0 then {progress: $progress} else {} end)
+     + (if ($panel | length) > 0 then {panel: $panel} else {} end)')
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+report
+# Every change NetworkManager announces; a burst of them settles first.
+nmcli monitor 2>/dev/null | while read -r _; do
+  while read -r -t 0.5 _; do :; done
+  report
+done

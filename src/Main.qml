@@ -73,7 +73,23 @@ ApplicationWindow {
     readonly property var battery: items.find(item => item.id === "battery") || null
     // The settings view, in place of everything else while open.
     property bool settingsOpen: false
-    readonly property bool overview: panelItem === null && !settingsOpen
+    // The plugin store, opened from the settings.
+    property bool storeOpen: false
+    readonly property bool overview: panelItem === null && !settingsOpen && !storeOpen
+    // A catalog's text in the island's language: "pt-BR", then "pt", then English.
+    function localized(texts, language) {
+        if (!texts)
+            return ""
+        const base = language.split("-")[0]
+        return texts[language] || texts[base]
+            || Object.keys(texts).filter(key => key.split("-")[0] === base).map(key => texts[key])[0]
+            || texts.en || ""
+    }
+    function openStore() {
+        pinned = true
+        storeOpen = true
+        store.refresh()
+    }
     function expand() { pinned = true; backend.endSplash() }
     // The notifications key: a second press closes what the first opened.
     function toggle() { if (pinned) collapse(); else expand() }
@@ -87,16 +103,18 @@ ApplicationWindow {
             backend.activate(item.id)
         }
     }
-    function closePanel() { panelId = ""; settingsOpen = false }
+    function closePanel() { panelId = ""; settingsOpen = false; storeOpen = false }
     function back() {
         if (choosing) alertTime.popup.close()
         else if (splashing) backend.endSplash()
+        else if (storeOpen) storeOpen = false // back to the settings
         else if (panelItem !== null || settingsOpen) closePanel()
         else collapse()
     }
     function collapse() {
         panelId = ""
         settingsOpen = false
+        storeOpen = false
         byKeyboard = false
         pinned = false
         hoverOpen = false
@@ -202,6 +220,10 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; onActivated: win.back() }
     Shortcut { sequence: "O"; onActivated: backend.openPluginDirectory() }
     Shortcut { sequence: "R"; onActivated: backend.reload() }
+    Shortcut {
+        sequence: "P"
+        onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true; win.openStore() }
+    }
     Shortcut {
         sequence: "S"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true }
@@ -690,7 +712,7 @@ ApplicationWindow {
                     // The island's settings, in place of everything else.
                     ColumnLayout {
                         objectName: "settingsView"
-                        visible: win.settingsOpen && win.banner === null
+                        visible: win.settingsOpen && !win.storeOpen && win.banner === null
                         Layout.fillWidth: true
                         Layout.bottomMargin: 6
                         spacing: 6
@@ -801,6 +823,164 @@ ApplicationWindow {
                                 Connections {
                                     target: alertTime.popup
                                     function onOpened() { alertTime.popup.forceActiveFocus() }
+                                }
+                            }
+                        }
+
+                        // The plugin store, under the settings.
+                        Button {
+                            objectName: "storeButton"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            font.pixelSize: 13
+                            font.capitalization: Font.MixedCase
+                            text: "\uDB81\uDCDC  " + qsTr("Plugin store")
+                            onClicked: win.openStore()
+                        }
+                    }
+
+                    // The plugin store: what is installed, to remove; what isn't, to install.
+                    ColumnLayout {
+                        id: storeView
+                        objectName: "storeView"
+                        visible: win.storeOpen && win.banner === null
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 6
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ToolButton {
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                text: win.rightToLeft ? "\u203a" : "\u2039"
+                                font.pixelSize: 20
+                                onClicked: win.storeOpen = false
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: "\uDB81\uDCDC  " + qsTr("Plugin store")
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+                            BusyIndicator {
+                                visible: store.loading || store.busy !== ""
+                                running: visible
+                                implicitWidth: 24
+                                implicitHeight: 24
+                            }
+                        }
+
+                        Label {
+                            objectName: "storeProblem"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: ({
+                                offline: qsTr("Couldn't reach the store, so only the plugins built into the island are listed."),
+                                download: qsTr("Couldn't download the plugin."),
+                                mismatch: qsTr("The download isn't what the store lists, so it wasn't installed."),
+                                write: qsTr("Couldn't write to the plugins folder."),
+                                remove: qsTr("Couldn't move the plugin to the trash.")
+                            })[store.problem] || ""
+                            color: store.problem === "offline" ? theme.foreground : theme.colors.red
+                            opacity: store.problem === "offline" ? 0.6 : 1
+                            font.pixelSize: 12
+                        }
+
+                        Repeater {
+                            model: [
+                                { title: qsTr("Installed"), entries: store.installed, installed: true },
+                                { title: qsTr("Available"), entries: store.available, installed: false }
+                            ]
+                            delegate: ColumnLayout {
+                                id: section
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                Label {
+                                    Layout.leftMargin: 8
+                                    Layout.topMargin: 8
+                                    Layout.bottomMargin: 2
+                                    textFormat: Text.PlainText
+                                    text: section.modelData.title
+                                    opacity: 0.6
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.capitalization: Font.AllUppercase
+                                }
+                                Label {
+                                    visible: section.modelData.entries.length === 0
+                                    Layout.leftMargin: 8
+                                    textFormat: Text.PlainText
+                                    text: section.modelData.installed ? qsTr("No plugins installed") : qsTr("Everything is installed")
+                                    opacity: 0.5
+                                    font.pixelSize: 12
+                                }
+                                Repeater {
+                                    model: section.modelData.entries
+                                    delegate: RowLayout {
+                                        id: entry
+                                        required property var modelData
+                                        objectName: "storeEntry"
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 8
+                                        spacing: 10
+                                        readonly property string name: win.localized(modelData.name, translator.language)
+                                        Label {
+                                            Layout.preferredWidth: 22
+                                            horizontalAlignment: Text.AlignHCenter
+                                            textFormat: Text.PlainText
+                                            text: entry.modelData.icon || "\uf12e"
+                                            color: theme.accent
+                                            font.pixelSize: 16
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            Label {
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                                text: entry.name || entry.modelData.id
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                visible: text !== ""
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                                text: win.localized(entry.modelData.description, translator.language)
+                                                opacity: 0.6
+                                                font.pixelSize: 11
+                                            }
+                                        }
+                                        Button {
+                                            objectName: section.modelData.installed ? "removeButton" : "installButton"
+                                            flat: true
+                                            focusPolicy: Qt.NoFocus
+                                            enabled: store.busy === ""
+                                            Material.roundedScale: theme.radius
+                                            Material.foreground: section.modelData.installed ? theme.colors.red : theme.accent
+                                            font.pixelSize: 12
+                                            font.capitalization: Font.MixedCase
+                                            text: section.modelData.installed ? qsTr("Remove")
+                                                : store.busy === entry.modelData.id ? qsTr("Installing…") : qsTr("Install")
+                                            onClicked: section.modelData.installed ? store.remove(entry.modelData.id)
+                                                                                   : store.install(entry.modelData.id)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1297,6 +1477,7 @@ ApplicationWindow {
                     { keys: "O", action: qsTr("Open the plugins folder") },
                     { keys: "R", action: qsTr("Restart the plugins") },
                     { keys: "S", action: qsTr("Open the settings") },
+                    { keys: "P", action: qsTr("Open the plugin store") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]

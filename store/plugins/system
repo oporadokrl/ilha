@@ -1,0 +1,63 @@
+#!/bin/bash
+# The computer's load: how busy the processor is, with its meter, and the
+# memory in use. Click it for memory, swap, the load average and how long it
+# has been on, and to open btop.
+#
+# There is no event for a processor's load, so this checks every 5 seconds,
+# reading the kernel's own counters; it starts nothing to do so.
+command -v jq >/dev/null || { echo "system: jq isn't installed" >&2; exit 1; }
+every=5
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] || continue
+  if command -v omarchy-launch-or-focus-tui >/dev/null; then
+    setsid omarchy-launch-or-focus-tui btop >/dev/null 2>&1 &
+  else
+    setsid xdg-terminal-exec btop >/dev/null 2>&1 &
+  fi
+done <&3 &
+
+cpu_counters() { awk '/^cpu / { idle = $5 + $6; total = 0; for (i = 2; i <= NF; i++) total += $i; print idle, total }' /proc/stat; }
+gb() { awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }
+
+read -r idle_before total_before < <(cpu_counters)
+last=""
+while sleep "$every"; do
+  read -r idle total < <(cpu_counters)
+  cpu=$(awk -v i=$((idle - idle_before)) -v t=$((total - total_before)) 'BEGIN { if (t > 0) printf "%d", 100 * (t - i) / t; else print 0 }')
+  idle_before=$idle total_before=$total
+
+  read -r mem_total mem_available swap_total swap_free < <(awk '
+    /^MemTotal:/ { mt = $2 } /^MemAvailable:/ { ma = $2 } /^SwapTotal:/ { st = $2 } /^SwapFree:/ { sf = $2 }
+    END { print mt, ma, st, sf }' /proc/meminfo)
+  mem_used=$((mem_total - mem_available))
+  swap_used=$((swap_total - swap_free))
+  read -r load1 load5 load15 _ < /proc/loadavg
+  up=$(awk '{ s = int($1); d = int(s / 86400); h = int(s % 86400 / 3600); m = int(s % 3600 / 60);
+              if (d > 0) printf "%dd %dh", d, h; else if (h > 0) printf "%dh %dmin", h, m; else printf "%dmin", m }' /proc/uptime)
+
+  memory="$(gb "$mem_used") / $(gb "$mem_total") GB"
+  line=$(jq -nc --argjson cpu "$cpu" --arg memory "$memory" \
+    --arg cpu_label "$(t Processor Processador)" --arg mem_label "$(t Memory Memória)" \
+    --arg swap "$(gb "$swap_used") / $(gb "$swap_total") GB" --arg load "$load1 · $load5 · $load15" --arg up "$up" \
+    --arg load_label "$(t "Load average" "Carga média")" --arg up_label "$(t "On for" "Ligado há")" \
+    --argjson mem_percent "$((mem_total > 0 ? 100 * mem_used / mem_total : 0))" \
+    --arg action "$(t "Open btop" "Abrir o btop")" --arg swap_icon $'\U000F0A0C' '{
+      icon: "", text: "CPU \($cpu)%", detail: "\($mem_label) \($memory)",
+      progress: ($cpu / 100), color: (if $cpu >= 90 then "red" else "" end), priority: -14,
+      action: $action,
+      panel: [
+        {icon: "", text: "\($cpu_label) \($cpu)%", detail: ""},
+        {icon: "", text: "\($mem_label) \($mem_percent)%", detail: $memory},
+        {icon: $swap_icon, text: "Swap", detail: $swap},
+        {icon: "", text: $load_label, detail: $load},
+        {icon: "", text: $up_label, detail: $up}
+      ]}')
+  [[ $line == "$last" ]] && continue
+  last=$line
+  echo "$line"
+done
