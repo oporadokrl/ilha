@@ -1343,11 +1343,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("expanded").toBool());
 
-        // A notification opens the island as a banner; Escape ends it, and it
-        // stays in the list, before the plugins.
+        // A notification opens the island as a banner, whole, to show what it
+        // is; Escape ends it, and it stays in the list, before the plugins.
         notes.notify("Chat", 0, "", "Ana", "Lunch?", {}, {}, -1);
         QTRY_VERIFY(window->property("expanded").toBool());
         QTRY_VERIFY(item(window->contentItem(), "note"));
+        QVERIFY(item(window->contentItem(), "note")->property("open").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("expanded").toBool());
         QCOMPARE(notes.list().size(), 1);

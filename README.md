@@ -22,7 +22,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 </p>
 
 - **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, system updates, and Omarchy's indicators.
-- **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications show as one-line banners that open in full under the pointer, with their pictures, actions, and Do Not Disturb.
+- **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications arrive in full, the island growing to show them, then wait one line each, opening in full under the pointer, with their pictures, actions, and Do Not Disturb.
 - **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit.
 - **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
 - **Out of the way.** It takes the pointer only where it is drawn. It takes the keyboard only when you open it on purpose, so a pointer passing over the bar never steals the keyboard from the window you are typing in.
@@ -75,7 +75,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 **Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on. At the foot, a plugin with buttons of its own is a wide card: the music playing, with buttons to go back, play or pause, and skip. However the island closes (<kbd>Esc</kbd>, a click elsewhere, the pointer leaving), it opens again on this first view, not on the panel left open.
 
-**Notifications** arrive as a banner for five seconds, or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it.
+**Notifications** arrive as a banner for five seconds, the island growing to show them whole (who sent it, what it says, its picture and buttons), or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it.
 - **Clicking** runs its default action, or else focuses the app that sent it.
 - **Omarchy's hints** are honoured with the same checks as Omarchy's daemon: `omarchy-glyph` for the icon, and `omarchy-exec-argv` and `omarchy-actions` to run commands. A command must be an argv of plain strings, is run without a shell, and its program may never start with `-`.
 - **Pictures** come as pixels, a local file, or a theme icon. Files under `/proc`, `/sys`, `/dev`, and `/run` are refused.
