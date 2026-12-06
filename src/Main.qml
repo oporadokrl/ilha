@@ -369,7 +369,7 @@ ApplicationWindow {
             property real corner: win.expanded ? Math.max(theme.radius, 16) : win.iconSplashing ? 40 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
-            Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 320; easing.type: Easing.OutCubic } }
+            Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 420; easing.type: Easing.OutCubic } }
             radius: Math.min(height / 2, corner)
             // Drawn as the shell draws its notifications: their surface, and
             // once open their border, which follows Hyprland's active border.
@@ -398,11 +398,13 @@ ApplicationWindow {
             clip: true
 
             // A spring, as a phone's island moves: growing, quick and a touch
-            // past where it is going before it settles; shrinking, held back
-            // so it never dips under the capsule's size and bounces back.
-            readonly property real springDamping: win.expanded || win.splashing ? 0.3 : 0.5
-            Behavior on springWidth { SpringAnimation { spring: 4.5; damping: island.springDamping; epsilon: 0.25 } }
-            Behavior on springHeight { SpringAnimation { spring: 4.5; damping: island.springDamping; epsilon: 0.25 } }
+            // past where it is going before it settles; shrinking back to the
+            // capsule, softer and slower, easing out with no bounce.
+            readonly property bool growing: win.expanded || win.splashing
+            readonly property real springStiffness: growing ? 4.5 : 2
+            readonly property real springDamping: 0.3
+            Behavior on springWidth { SpringAnimation { spring: island.springStiffness; damping: island.springDamping; epsilon: 0.25 } }
+            Behavior on springHeight { SpringAnimation { spring: island.springStiffness; damping: island.springDamping; epsilon: 0.25 } }
 
             HoverHandler { id: hover }
             TapHandler {
@@ -422,8 +424,15 @@ ApplicationWindow {
                 opacity: win.expanded || win.splashing ? 0 : 1
                 scale: win.expanded || win.splashing ? 0.85 : 1
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
-                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                // Out: at once, as the island grows. In: a beat after it starts
+                // to shrink, easing in as it settles back into a capsule.
+                Behavior on opacity {
+                    SequentialAnimation {
+                        PauseAnimation { duration: island.growing ? 0 : 120 }
+                        NumberAnimation { duration: island.growing ? 140 : 280; easing.type: Easing.OutCubic }
+                    }
+                }
+                Behavior on scale { NumberAnimation { duration: island.growing ? 220 : 420; easing.type: Easing.OutCubic } }
 
                 Rectangle {
                     objectName: "noteDot"
@@ -632,11 +641,11 @@ ApplicationWindow {
                 transformOrigin: Item.Top
                 visible: opacity > 0
                 // In: a beat after the island starts to grow, so it doesn't
-                // spill past the edge. Out: at once, before it shrinks.
+                // spill past the edge. Out: quickly, as it starts to shrink.
                 Behavior on opacity {
                     SequentialAnimation {
                         PauseAnimation { duration: win.expanded ? 90 : 0 }
-                        NumberAnimation { duration: win.expanded ? 260 : 45; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: win.expanded ? 260 : 120; easing.type: win.expanded ? Easing.OutCubic : Easing.OutQuad }
                     }
                 }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
