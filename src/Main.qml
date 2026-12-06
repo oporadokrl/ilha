@@ -378,7 +378,9 @@ ApplicationWindow {
                 || (win.banner !== null && win.banner.critical)
             color: win.paint
             border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, theme.shell.borderWidth) : 1
-            border.color: alarmed ? theme.colors.red : win.expanded || win.splashing ? win.edge : win.hoverBorder
+            // In the accent color if the settings ask, always but for an alarm.
+            border.color: alarmed ? theme.colors.red : settings.accentBorder ? theme.accent
+                : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 } }
             Behavior on color { ColorAnimation { duration: 200 } }
 
@@ -1039,6 +1041,38 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.glass
                                 onToggled: { win.pinned = true; settings.glass = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Accent border")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("The island's border in the theme's accent color.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "accentBorderSwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: settings.accentBorder
+                                onToggled: { win.pinned = true; settings.accentBorder = checked }
                             }
                         }
 

@@ -30,6 +30,7 @@ void Settings::load() {
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), 0, 3000);
     m_iconSplash = object.value("iconSplash").toBool(false);
+    m_accentBorder = object.value("accentBorder").toBool(false);
     m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
@@ -44,6 +45,7 @@ bool Settings::save() const {
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
     object["iconSplash"] = m_iconSplash;
+    object["accentBorder"] = m_accentBorder;
     object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
@@ -94,6 +96,15 @@ void Settings::setIconSplash(bool on) {
     if (on == m_iconSplash)
         return;
     m_iconSplash = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setAccentBorder(bool on) {
+    if (on == m_accentBorder)
+        return;
+    m_accentBorder = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

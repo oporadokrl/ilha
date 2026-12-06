@@ -57,5 +57,7 @@
   "Medium": "Média",
   "Firm": "Firme",
   "Icons only": "Só ícones",
-  "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "Uma mudança de status, como o carregador ou o volume, aparece como um ícone grande, dentro de um anel quando tem uma barra."
+  "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "Uma mudança de status, como o carregador ou o volume, aparece como um ícone grande, dentro de um anel quando tem uma barra.",
+  "Accent border": "Borda colorida",
+  "The island's border in the theme's accent color.": "A borda da ilha na cor de destaque do tema."
 }

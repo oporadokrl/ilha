@@ -55,5 +55,7 @@
   "Medium": "Medium",
   "Firm": "Firm",
   "Icons only": "Icons only",
-  "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter."
+  "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.",
+  "Accent border": "Accent border",
+  "The island's border in the theme's accent color.": "The island's border in the theme's accent color."
 }

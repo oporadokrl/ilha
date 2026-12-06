@@ -23,6 +23,8 @@ class Settings : public QObject {
     // A change of status (the charger, a switch, the volume) as an icon
     // alone, big in a squarer island, inside a ring when it has a meter.
     Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
+    // The island's border in the theme's accent color, open or closed.
+    Q_PROPERTY(bool accentBorder READ accentBorder WRITE setAccentBorder NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -40,6 +42,8 @@ public:
     void setEdgePressure(int milliseconds);
     bool iconSplash() const { return m_iconSplash; }
     void setIconSplash(bool on);
+    bool accentBorder() const { return m_accentBorder; }
+    void setAccentBorder(bool on);
 
 signals:
     void changed();
@@ -55,4 +59,5 @@ private:
     bool m_hidden = false;
     int m_edgePressure = 0;
     bool m_iconSplash = false;
+    bool m_accentBorder = false;
 };

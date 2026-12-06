@@ -418,11 +418,14 @@ private slots:
             QCOMPARE(settings.edgePressure(), 0);
             QVERIFY(!settings.iconSplash());
             settings.setIconSplash(true);
+            QVERIFY(!settings.accentBorder());
+            settings.setAccentBorder(true);
             settings.setEdgePressure(99999); // held to three seconds
         }
         QVERIFY(Settings(dir.path()).hidden());
         QCOMPARE(Settings(dir.path()).edgePressure(), 3000);
         QVERIFY(Settings(dir.path()).iconSplash());
+        QVERIFY(Settings(dir.path()).accentBorder());
         QVERIFY(Settings(dir.path()).compactBattery());
         QFile file(dir.path() + "/settings.json");
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -1171,6 +1174,16 @@ private slots:
         QTRY_VERIFY(wide->isVisible());
         QTRY_VERIFY(!icon->isVisible());
         QTRY_VERIFY(qAbs(island->width() - 380) < 1);
+        backend.endSplash();
+
+        // The accent border: the theme's accent, and back when turned off.
+        auto borderColor = [island] {
+            return qvariant_cast<QObject *>(island->property("border"))->property("color").value<QColor>();
+        };
+        settings.setAccentBorder(true);
+        QTRY_COMPARE(borderColor(), theme.accent());
+        settings.setAccentBorder(false);
+        QTRY_VERIFY(borderColor() != theme.accent());
     }
 
     void hiddenItComesOutForAChangeOrTheTopEdge() {
