@@ -30,7 +30,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible
     readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null || choosing
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
@@ -129,7 +129,7 @@ ApplicationWindow {
     }
     function closePanel() { panelId = ""; settingsOpen = false; storeOpen = false }
     function back() {
-        if (choosing) alertTime.popup.close()
+        if (choosing) { alertTime.popup.close(); edgePressure.popup.close() }
         else if (splashing) backend.endSplash()
         else if (storeOpen) storeOpen = false // back to the settings
         else if (panelItem !== null || settingsOpen) closePanel()
@@ -225,7 +225,7 @@ ApplicationWindow {
     // its final size, so the pointer never falls through the growing edge.
     // A popup (the shortcuts, a list of choices) can reach past the island.
     // Hidden, only the strip along the top edge takes it.
-    readonly property rect inputRect: help.visible || alertTime.popup.visible
+    readonly property rect inputRect: help.visible || choosing
         ? Qt.rect(0, 0, width, height)
         : tucked ? Qt.rect(edge.x, 0, edge.width, edge.height)
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
@@ -277,11 +277,24 @@ ApplicationWindow {
         interval: 600
         onTriggered: if (!hover.hovered && !edgeHover.hovered) win.peek = false
     }
+    // Pressing on the edge: the pointer has to stay there as long as the
+    // settings ask, so passing by the top of the screen doesn't bring it.
+    Timer {
+        id: pressing
+        interval: Math.max(1, settings.edgePressure)
+        onTriggered: if (edgeHover.hovered) win.peek = true
+    }
     Connections {
         target: edgeHover
         function onHoveredChanged() {
-            if (edgeHover.hovered) { win.peek = true; unpeek.stop() }
-            else unpeek.restart()
+            if (edgeHover.hovered) {
+                unpeek.stop()
+                if (settings.edgePressure > 0) pressing.restart()
+                else win.peek = true
+            } else {
+                pressing.stop()
+                unpeek.restart()
+            }
         }
     }
     Connections {
@@ -995,6 +1008,57 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.hidden
                                 onToggled: { win.pinned = true; settings.hidden = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            visible: settings.hidden
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Edge pressure")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: edgePressure
+                                objectName: "edgePressure"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                readonly property var milliseconds: [0, 200, 500, 1000]
+                                model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm")]
+                                // A value set by hand in the file shows as the nearest choice.
+                                currentIndex: {
+                                    let best = 0
+                                    for (let i = 0; i < milliseconds.length; ++i)
+                                        if (Math.abs(milliseconds[i] - settings.edgePressure) < Math.abs(milliseconds[best] - settings.edgePressure))
+                                            best = i
+                                    return best
+                                }
+                                onActivated: index => settings.edgePressure = milliseconds[index]
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: edgePressure.popup
+                                    function onOpened() { edgePressure.popup.forceActiveFocus() }
+                                }
                             }
                         }
 

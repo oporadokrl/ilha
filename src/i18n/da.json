@@ -47,5 +47,11 @@
   "The download isn't what the store lists, so it wasn't installed.": "Det hentede er ikke det, butikken angiver, så det blev ikke installeret.",
   "Turn Do Not Disturb on or off": "Slå Forstyr ikke til eller fra",
   "Hidden": "Skjult",
-  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Intet øverst på skærmen, før noget ændrer sig, som opladeren eller lydstyrken, eller markøren når den øverste kant."
+  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Intet øverst på skærmen, før noget ændrer sig, som opladeren eller lydstyrken, eller markøren når den øverste kant.",
+  "Edge pressure": "Tryk på kanten",
+  "How long the pointer has to press on the top edge before the hidden island comes down.": "Hvor længe markøren skal trykke på den øverste kant, før den skjulte ø kommer ned.",
+  "None": "Intet",
+  "Light": "Let",
+  "Medium": "Middel",
+  "Firm": "Fast"
 }

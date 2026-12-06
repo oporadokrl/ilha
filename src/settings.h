@@ -17,6 +17,9 @@ class Settings : public QObject {
     // Hidden: nothing at the top of the screen until something changes (the
     // charger, a switch, the volume) or the pointer reaches the top edge.
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed)
+    // Hidden, how long the pointer has to press on the top edge, in
+    // milliseconds, before the island comes down: 0 at once.
+    Q_PROPERTY(int edgePressure READ edgePressure WRITE setEdgePressure NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -30,6 +33,8 @@ public:
     void setGlass(bool on);
     bool hidden() const { return m_hidden; }
     void setHidden(bool on);
+    int edgePressure() const { return m_edgePressure; }
+    void setEdgePressure(int milliseconds);
 
 signals:
     void changed();
@@ -43,4 +48,5 @@ private:
     int m_alertSeconds = 10;
     bool m_glass = false;
     bool m_hidden = false;
+    int m_edgePressure = 0;
 };

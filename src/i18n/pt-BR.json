@@ -49,5 +49,11 @@
   "The download isn't what the store lists, so it wasn't installed.": "O arquivo baixado não é o que a loja lista, então não foi instalado.",
   "Turn Do Not Disturb on or off": "Ligar ou desligar o Não Perturbe",
   "Hidden": "Escondida",
-  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Nada no topo da tela até algo mudar, como o carregador ou o volume, ou o ponteiro chegar à borda de cima."
+  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Nada no topo da tela até algo mudar, como o carregador ou o volume, ou o ponteiro chegar à borda de cima.",
+  "Edge pressure": "Pressão na borda",
+  "How long the pointer has to press on the top edge before the hidden island comes down.": "Quanto tempo o ponteiro precisa pressionar a borda de cima antes de a ilha escondida descer.",
+  "None": "Nenhuma",
+  "Light": "Leve",
+  "Medium": "Média",
+  "Firm": "Firme"
 }

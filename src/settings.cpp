@@ -28,6 +28,7 @@ void Settings::load() {
     m_compactBattery = object.value("compactBattery").toBool(false);
     m_glass = object.value("glass").toBool(false);
     m_hidden = object.value("hidden").toBool(false);
+    m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), 0, 3000);
     m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
@@ -40,6 +41,7 @@ bool Settings::save() const {
     object["compactBattery"] = m_compactBattery;
     object["glass"] = m_glass;
     object["hidden"] = m_hidden;
+    object["edgePressure"] = m_edgePressure;
     object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
@@ -71,6 +73,16 @@ void Settings::setHidden(bool on) {
     if (on == m_hidden)
         return;
     m_hidden = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setEdgePressure(int milliseconds) {
+    milliseconds = std::clamp(milliseconds, 0, 3000);
+    if (milliseconds == m_edgePressure)
+        return;
+    m_edgePressure = milliseconds;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

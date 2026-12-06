@@ -415,8 +415,11 @@ private slots:
             Settings settings(dir.path());
             QVERIFY(!settings.hidden());
             settings.setHidden(true);
+            QCOMPARE(settings.edgePressure(), 0);
+            settings.setEdgePressure(99999); // held to three seconds
         }
         QVERIFY(Settings(dir.path()).hidden());
+        QCOMPARE(Settings(dir.path()).edgePressure(), 3000);
         QVERIFY(Settings(dir.path()).compactBattery());
         QFile file(dir.path() + "/settings.json");
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -1158,6 +1161,21 @@ private slots:
         QTRY_COMPARE(island->y(), 0.0);
         QTest::mouseMove(window, QPoint(5, window->height() - 5));
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
+        // With pressure, the pointer has to stay on the edge a while: passing
+        // by doesn't bring it, resting there does.
+        settings.setEdgePressure(500);
+        QTest::mouseMove(window, QPoint(middle, 1));
+        QTest::qWait(250);
+        QVERIFY(!window->property("peek").toBool());
+        QTest::mouseMove(window, QPoint(5, window->height() - 5));
+        QTest::qWait(400);
+        QVERIFY(!window->property("peek").toBool());
+        QTest::mouseMove(window, QPoint(middle, 1));
+        QTRY_VERIFY(window->property("peek").toBool());
+        QTest::mouseMove(window, QPoint(5, window->height() - 5));
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+        settings.setEdgePressure(0);
 
         // Opened, it is out, whatever the setting; turned off, it stays.
         window->requestActivate();

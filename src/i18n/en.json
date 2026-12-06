@@ -47,5 +47,11 @@
   "The download isn't what the store lists, so it wasn't installed.": "The download isn't what the store lists, so it wasn't installed.",
   "Turn Do Not Disturb on or off": "Turn Do Not Disturb on or off",
   "Hidden": "Hidden",
-  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge."
+  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.",
+  "Edge pressure": "Edge pressure",
+  "How long the pointer has to press on the top edge before the hidden island comes down.": "How long the pointer has to press on the top edge before the hidden island comes down.",
+  "None": "None",
+  "Light": "Light",
+  "Medium": "Medium",
+  "Firm": "Firm"
 }
