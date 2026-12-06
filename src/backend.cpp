@@ -376,6 +376,22 @@ static QVariantList rowsOf(const QVariant &value) {
     return rows;
 }
 
+// Buttons along a wide card under the switches, as a player's: up to five,
+// each an icon and the words for its tooltip; one without an icon is none.
+static QVariantList controlsOf(const QVariant &value) {
+    QVariantList controls;
+    for (const QVariant &entry : value.toList()) {
+        const QVariantMap control = entry.toMap();
+        const QString icon = control.value("icon").toString().left(8);
+        if (icon.isEmpty())
+            continue;
+        controls << QVariantMap{{"icon", icon}, {"text", control.value("text").toString().left(40)}};
+        if (controls.size() == 5)
+            break;
+    }
+    return controls;
+}
+
 // What opens when its tile is clicked: a month ("month", with the days that
 // have something marked, and rows under it from "rows"), or the rows alone.
 // Anything else is no panel, and a click goes straight to the plugin.
@@ -420,6 +436,7 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     // It just asked to be seen: a flash, or a status that times out.
     item["fresh"] = plugin.flash != nullptr || plugin.timeout != nullptr;
     item["panel"] = panelOf(plugin.state);
+    item["controls"] = controlsOf(plugin.state.value("controls"));
     // The button at the foot of its panel that clicks the plugin itself.
     item["action"] = plugin.state.value("action").toString().left(40);
     const QVariant progress = plugin.state.value("progress");
@@ -502,6 +519,14 @@ void Backend::activateRow(const QString &id, int row) {
         return;
     // "click 2": the third row of its panel.
     it->process->write("click " + QByteArray::number(row) + "\n");
+}
+
+void Backend::control(const QString &id, int index) {
+    auto it = m_plugins.find(id);
+    if (index < 0 || it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    // "control 1": the second button of its card.
+    it->process->write("control " + QByteArray::number(index) + "\n");
 }
 
 void Backend::reload() {

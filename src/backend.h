@@ -48,6 +48,8 @@ public:
     Q_INVOKABLE void activate(const QString &id);
     // A row of its panel that asked for clicks.
     Q_INVOKABLE void activateRow(const QString &id, int row);
+    // A button of its card of controls.
+    Q_INVOKABLE void control(const QString &id, int index);
     // Restarts every plugin, as after editing one.
     Q_INVOKABLE void reload();
     Q_INVOKABLE void openPluginDirectory() const;

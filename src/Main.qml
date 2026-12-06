@@ -56,7 +56,9 @@ ApplicationWindow {
         return notes.find(note => note.id === id) || null
     }
     // Everything the open island lists, notifications first; a banner alone.
-    readonly property var tileItems: items.filter(item => !item.switch)
+    readonly property var tileItems: items.filter(item => !item.switch && !(item.controls || []).length)
+    // A plugin with buttons of its own, a player's: a wide card at the foot.
+    readonly property var players: items.filter(item => !item.switch && (item.controls || []).length > 0)
     readonly property var switches: items.filter(item => item.switch)
     readonly property var rows: banner !== null
         ? [{ kind: "note", data: banner }]
@@ -668,6 +670,78 @@ ApplicationWindow {
                                     color: toggle.modelData.on ? theme.accentForeground : theme.foreground
                                     opacity: toggle.modelData.on ? 1 : 0.7
                                     font.pixelSize: 15
+                                }
+                            }
+                        }
+                    }
+
+                    // The players: a wide card each, what is on and its buttons.
+                    Repeater {
+                        model: win.banner === null && win.overview ? win.players : []
+                        delegate: Rectangle {
+                            id: player
+                            required property var modelData
+                            objectName: "player"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            Layout.preferredHeight: 64
+                            radius: Math.min(6, theme.radius)
+                            color: playerHover.hovered ? win.hoverFill : win.controlFill
+                            border.width: playerHover.hovered ? theme.shell.hoverBorderWidth : theme.shell.controlBorderWidth
+                            border.color: playerHover.hovered ? win.hoverBorder : win.controlBorder
+
+                            HoverHandler { id: playerHover }
+                            TapHandler { onTapped: win.openTile(player.modelData) }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 8
+                                spacing: 12
+                                Label {
+                                    textFormat: Text.PlainText
+                                    text: win.glyph(player.modelData) || "•"
+                                    color: win.tint(player.modelData)
+                                    font.pixelSize: 24
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Label {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                        text: player.modelData.text
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: text !== ""
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                        text: player.modelData.detail
+                                        font.pixelSize: 11
+                                        opacity: 0.7
+                                    }
+                                }
+                                Repeater {
+                                    model: player.modelData.controls
+                                    delegate: ToolButton {
+                                        id: controlButton
+                                        required property var modelData
+                                        required property int index
+                                        objectName: "control"
+                                        focusPolicy: Qt.NoFocus
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 40
+                                        Material.roundedScale: Material.FullScale
+                                        text: modelData.icon
+                                        font.pixelSize: 20
+                                        ToolTip.visible: hovered && modelData.text !== ""
+                                        ToolTip.text: modelData.text
+                                        onClicked: backend.control(player.modelData.id, index)
+                                    }
                                 }
                             }
                         }

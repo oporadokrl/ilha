@@ -335,6 +335,32 @@ private slots:
         backend.activateRow("echo", -1); // Nothing for a row that can't be.
     }
 
+    void controlsReachThePlugin() {
+        QTemporaryDir dir;
+        plugin(dir.path(), "echo", R"(echo ready; while read -r line; do echo "got $line"; done)");
+        Backend backend(dir.path(), false);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("ready"));
+        backend.control("echo", 2);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("got control 2"));
+    }
+
+    void controlsAreKeptToFiveWithIcons() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        backend.push("player", R"({"text": "Song", "controls": [{"icon": "a", "text": "Back"}, {"text": "no icon"},
+            {"icon": "b"}, {"icon": "c"}, {"icon": "d"}, {"icon": "e"}, {"icon": "f"}]})");
+        for (const QVariant &item : backend.items()) {
+            if (item.toMap().value("id") != "player")
+                continue;
+            const QVariantList controls = item.toMap().value("controls").toList();
+            QCOMPARE(controls.size(), 5);
+            QCOMPARE(controls.first().toMap().value("text").toString(), QString("Back"));
+            QCOMPARE(controls.at(1).toMap().value("icon").toString(), QString("b"));
+            return;
+        }
+        QFAIL("no player");
+    }
+
     void aSplashTakesTheIslandAMoment() {
         QTemporaryDir dir;
         Backend backend(dir.path(), false);
