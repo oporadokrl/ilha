@@ -136,6 +136,16 @@ ApplicationWindow {
         if (banner !== null)
             notifications.endBanner()
     }
+    // However it closed (Escape, a click elsewhere, the pointer leaving), the
+    // island opens again on its first view, not on the panel left open.
+    onExpandedChanged: if (!expanded) {
+        panelId = ""
+        settingsOpen = false
+        storeOpen = false
+        monthOffset = 0
+        selected = 0
+        byKeyboard = false
+    }
     function select(step) {
         pinned = true
         byKeyboard = true
