@@ -29,6 +29,7 @@ void Settings::load() {
     m_glass = object.value("glass").toBool(false);
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), 0, 3000);
+    m_iconSplash = object.value("iconSplash").toBool(false);
     m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
@@ -42,6 +43,7 @@ bool Settings::save() const {
     object["glass"] = m_glass;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
+    object["iconSplash"] = m_iconSplash;
     object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
@@ -83,6 +85,15 @@ void Settings::setEdgePressure(int milliseconds) {
     if (milliseconds == m_edgePressure)
         return;
     m_edgePressure = milliseconds;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setIconSplash(bool on) {
+    if (on == m_iconSplash)
+        return;
+    m_iconSplash = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

@@ -53,5 +53,7 @@
   "None": "Intet",
   "Light": "Let",
   "Medium": "Middel",
-  "Firm": "Fast"
+  "Firm": "Fast",
+  "Icons only": "Kun ikoner",
+  "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "En ændring af status, som opladeren eller lydstyrken, vises som et stort ikon, inde i en ring, når den har en måler."
 }

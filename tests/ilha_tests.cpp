@@ -416,10 +416,13 @@ private slots:
             QVERIFY(!settings.hidden());
             settings.setHidden(true);
             QCOMPARE(settings.edgePressure(), 0);
+            QVERIFY(!settings.iconSplash());
+            settings.setIconSplash(true);
             settings.setEdgePressure(99999); // held to three seconds
         }
         QVERIFY(Settings(dir.path()).hidden());
         QCOMPARE(Settings(dir.path()).edgePressure(), 3000);
+        QVERIFY(Settings(dir.path()).iconSplash());
         QVERIFY(Settings(dir.path()).compactBattery());
         QFile file(dir.path() + "/settings.json");
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -1110,6 +1113,64 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void iconsOnlyShowAChangeAsABigIconInARing() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        QVERIFY(QDir(dir.path()).mkpath("plugins"));
+        Backend backend(dir.path() + "/plugins", false);
+        Surface surface;
+        Notifications notes(dir.path() + "/state");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("surface", &surface);
+        engine.rootContext()->setContextProperty("notifications", &notes);
+        Settings settings(dir.path() + "/config");
+        settings.setIconSplash(true);
+        engine.rootContext()->setContextProperty("settings", &settings);
+        Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
+        engine.rootContext()->setContextProperty("store", &store);
+        engine.addImageProvider("ilha", notes.createImageProvider());
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *island = item(window->contentItem(), "island");
+        auto *icon = item(window->contentItem(), "iconSplash");
+        auto *ring = item(window->contentItem(), "iconSplashRing");
+        auto *wide = item(window->contentItem(), "splash");
+        QVERIFY(island && icon && ring && wide);
+        backend.push("clock", R"({"text": "Sunday 6 December 12:00", "always": true})");
+
+        // With a meter: a square island, the icon inside a ring.
+        backend.push("battery", R"({"icon": "B", "text": "50%", "progress": 0.5, "splash": 5})");
+        QTRY_VERIFY(window->property("iconSplashing").toBool());
+        QTRY_VERIFY(icon->isVisible() && ring->isVisible());
+        QTRY_VERIFY(!wide->isVisible());
+        QTRY_VERIFY(qAbs(island->width() - 140) < 1 && qAbs(island->height() - 140) < 1);
+        QVERIFY(island->property("radius").toReal() < 70);
+        backend.endSplash();
+        QTRY_VERIFY(!icon->isVisible());
+
+        // Without one: the icon alone.
+        backend.push("bluetooth", R"({"icon": "T", "text": "Bluetooth", "splash": 5})");
+        QTRY_VERIFY(icon->isVisible());
+        QVERIFY(!ring->isVisible());
+        backend.endSplash();
+
+        // Turned off, the wide splash is back.
+        settings.setIconSplash(false);
+        backend.push("battery", R"({"icon": "B", "text": "60%", "progress": 0.6, "splash": 5})");
+        QTRY_VERIFY(wide->isVisible());
+        QTRY_VERIFY(!icon->isVisible());
+        QTRY_VERIFY(qAbs(island->width() - 380) < 1);
     }
 
     void hiddenItComesOutForAChangeOrTheTopEdge() {

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 // The island. The window is a clear overlay larger than the island, so the
 // island can grow inside it; only the island itself takes the pointer. Small,
@@ -47,6 +48,10 @@ ApplicationWindow {
     // in): big, then small again. Opening the island takes over from it.
     readonly property var splash: backend.splash
     readonly property bool splashing: splash.id !== undefined && !expanded
+    // Icons only, in the settings: the splash as a big icon in a squarer
+    // island, inside a ring that fills when it has a meter.
+    readonly property bool iconSplashing: splashing && settings.iconSplash
+    readonly property bool splashMeter: (splash.progress ?? -1) >= 0
     // Hidden, in the settings: the island stays above the top of the screen
     // until something changes (a splash, such as the charger, a switch or the
     // volume; a plugin in front a moment, or urgent) or the pointer comes to
@@ -344,23 +349,24 @@ ApplicationWindow {
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
             readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth)
-                : win.splashing ? 380 : compactWidth
+                : win.iconSplashing ? 140 : win.splashing ? 380 : compactWidth
             readonly property real targetHeight: win.expanded
                 ? Math.min(win.height, content.implicitHeight + 20)
-                : win.splashing ? 100 : compactHeight
+                : win.iconSplashing ? 140 : win.splashing ? 100 : compactHeight
 
             // The spring moves these; the island never looks smaller than the
             // capsule, so a spring settling on it can't dip under it.
             property real springWidth: targetWidth
             property real springHeight: targetHeight
-            width: Math.max(springWidth, compactWidth)
+            // A square icon splash may be narrower than the capsule.
+            width: win.iconSplashing ? springWidth : Math.max(springWidth, compactWidth)
             height: Math.max(springHeight, compactHeight)
             // A capsule while small; open, its corners follow the windows'.
             // Its corners follow its height while it moves, so it morphs
             // between a capsule and a rounded panel instead of jumping. Open,
             // it keeps the windows' rounding, but never less than a panel's
             // that grew out of a capsule should have.
-            property real corner: win.expanded ? Math.max(theme.radius, 16) : 400
+            property real corner: win.expanded ? Math.max(theme.radius, 16) : win.iconSplashing ? 40 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
             Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 320; easing.type: Easing.OutCubic } }
@@ -492,8 +498,8 @@ ApplicationWindow {
                 anchors.leftMargin: 30
                 anchors.rightMargin: 34
                 spacing: 20
-                opacity: win.splashing ? 1 : 0
-                scale: win.splashing ? 1 : 0.9
+                opacity: win.splashing && !settings.iconSplash ? 1 : 0
+                scale: win.splashing && !settings.iconSplash ? 1 : 0.9
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
@@ -547,6 +553,63 @@ ApplicationWindow {
                             color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
                             Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
                         }
+                    }
+                }
+            }
+
+            // A splash as an icon alone: big, and inside a ring that fills
+            // as its meter when it has one (the battery, the volume).
+            Item {
+                id: iconSplash
+                objectName: "iconSplash"
+                anchors.centerIn: parent
+                width: 108
+                height: 108
+                opacity: win.iconSplashing ? 1 : 0
+                scale: win.iconSplashing ? 1 : 0.9
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
+                readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                property real progress: Math.max(0, Math.min(1, win.splash.progress ?? 0))
+                Behavior on progress { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+
+                Shape {
+                    objectName: "iconSplashRing"
+                    anchors.fill: parent
+                    visible: win.splashMeter
+                    preferredRendererType: Shape.CurveRenderer
+                    // The track, then the meter from the top, clockwise.
+                    ShapePath {
+                        strokeColor: Qt.alpha(theme.foreground, 0.15)
+                        strokeWidth: 8
+                        fillColor: "transparent"
+                        PathAngleArc { centerX: 54; centerY: 54; radiusX: 48; radiusY: 48; startAngle: 0; sweepAngle: 360 }
+                    }
+                    ShapePath {
+                        strokeColor: iconSplash.tint
+                        strokeWidth: 8
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: 54; centerY: 54; radiusX: 48; radiusY: 48
+                            startAngle: -90
+                            sweepAngle: 360 * iconSplash.progress * (win.rightToLeft ? -1 : 1)
+                        }
+                    }
+                }
+                Label {
+                    objectName: "iconSplashGlyph"
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: win.splash.id !== undefined ? (win.glyph(win.splash) || "•") : ""
+                    color: iconSplash.tint
+                    font.pixelSize: win.splashMeter ? 46 : 72
+                    // It arrives with a little bounce.
+                    SequentialAnimation on scale {
+                        running: win.iconSplashing
+                        NumberAnimation { from: 0.4; to: 1.12; duration: 260; easing.type: Easing.OutCubic }
+                        NumberAnimation { to: 1; duration: 160; easing.type: Easing.InOutQuad }
                     }
                 }
             }
@@ -1059,6 +1122,38 @@ ApplicationWindow {
                                     target: edgePressure.popup
                                     function onOpened() { edgePressure.popup.forceActiveFocus() }
                                 }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Icons only")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "iconSplashSwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: settings.iconSplash
+                                onToggled: { win.pinned = true; settings.iconSplash = checked }
                             }
                         }
 

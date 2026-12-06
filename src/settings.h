@@ -20,6 +20,9 @@ class Settings : public QObject {
     // Hidden, how long the pointer has to press on the top edge, in
     // milliseconds, before the island comes down: 0 at once.
     Q_PROPERTY(int edgePressure READ edgePressure WRITE setEdgePressure NOTIFY changed)
+    // A change of status (the charger, a switch, the volume) as an icon
+    // alone, big in a squarer island, inside a ring when it has a meter.
+    Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -35,6 +38,8 @@ public:
     void setHidden(bool on);
     int edgePressure() const { return m_edgePressure; }
     void setEdgePressure(int milliseconds);
+    bool iconSplash() const { return m_iconSplash; }
+    void setIconSplash(bool on);
 
 signals:
     void changed();
@@ -49,4 +54,5 @@ private:
     bool m_glass = false;
     bool m_hidden = false;
     int m_edgePressure = 0;
+    bool m_iconSplash = false;
 };
