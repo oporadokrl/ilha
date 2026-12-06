@@ -14,6 +14,9 @@ class Settings : public QObject {
     Q_PROPERTY(int alertSeconds READ alertSeconds WRITE setAlertSeconds NOTIFY changed)
     // Frosted glass: the island see-through, over a blur of what is behind it.
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY changed)
+    // Hidden: nothing at the top of the screen until something changes (the
+    // charger, a switch, the volume) or the pointer reaches the top edge.
+    Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -25,6 +28,8 @@ public:
     void setAlertSeconds(int seconds);
     bool glass() const { return m_glass; }
     void setGlass(bool on);
+    bool hidden() const { return m_hidden; }
+    void setHidden(bool on);
 
 signals:
     void changed();
@@ -37,4 +42,5 @@ private:
     bool m_compactBattery = false;
     int m_alertSeconds = 10;
     bool m_glass = false;
+    bool m_hidden = false;
 };

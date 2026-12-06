@@ -411,6 +411,13 @@ private slots:
         // Each setting keeps the other.
         QVERIFY(Settings(dir.path()).compactBattery());
         // A broken file keeps the defaults.
+        {
+            Settings settings(dir.path());
+            QVERIFY(!settings.hidden());
+            settings.setHidden(true);
+        }
+        QVERIFY(Settings(dir.path()).hidden());
+        QVERIFY(Settings(dir.path()).compactBattery());
         QFile file(dir.path() + "/settings.json");
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("{not json");
@@ -1100,6 +1107,68 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void hiddenItComesOutForAChangeOrTheTopEdge() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        QVERIFY(QDir(dir.path()).mkpath("plugins"));
+        Backend backend(dir.path() + "/plugins", false);
+        Surface surface;
+        Notifications notes(dir.path() + "/state");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("surface", &surface);
+        engine.rootContext()->setContextProperty("notifications", &notes);
+        Settings settings(dir.path() + "/config");
+        settings.setHidden(true);
+        engine.rootContext()->setContextProperty("settings", &settings);
+        Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
+        engine.rootContext()->setContextProperty("store", &store);
+        engine.addImageProvider("ilha", notes.createImageProvider());
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *island = item(window->contentItem(), "island");
+        QVERIFY(island);
+        backend.push("clock", R"({"text": "12:00", "always": true})");
+
+        // At rest: above the screen, and only the top edge takes the pointer.
+        QTRY_VERIFY(window->property("tucked").toBool());
+        QTRY_VERIFY(island->y() + island->height() <= 0);
+        QTRY_COMPARE(window->mask().boundingRect().height(), 4);
+
+        // A splash (the charger going in) brings it down, then it goes back.
+        backend.push("battery", R"({"text": "50%", "splash": 1})");
+        QTRY_VERIFY(!window->property("tucked").toBool());
+        QTRY_COMPARE(island->y(), 0.0);
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 5000);
+
+        // The pointer at the top edge brings it down; gone, it goes back up.
+        const int middle = window->width() / 2;
+        QTest::mouseMove(window, QPoint(middle, 1));
+        QTRY_VERIFY(window->property("peek").toBool());
+        QTRY_COMPARE(island->y(), 0.0);
+        QTest::mouseMove(window, QPoint(5, window->height() - 5));
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
+        // Opened, it is out, whatever the setting; turned off, it stays.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!window->property("tucked").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(window->property("tucked").toBool());
+        settings.setHidden(false);
+        QVERIFY(!window->property("tucked").toBool());
+        QTRY_COMPARE(island->y(), 0.0);
     }
 
     void windowLoadsAndAnswersTheKeyboard() {

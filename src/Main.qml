@@ -47,6 +47,14 @@ ApplicationWindow {
     // in): big, then small again. Opening the island takes over from it.
     readonly property var splash: backend.splash
     readonly property bool splashing: splash.id !== undefined && !expanded
+    // Hidden, in the settings: the island stays above the top of the screen
+    // until something changes (a splash, such as the charger, a switch or the
+    // volume; a plugin in front a moment, or urgent) or the pointer comes to
+    // the top edge where it sits, which brings it down (peek).
+    property bool peek: false
+    readonly property bool changing: splashing
+        || (featured.id !== undefined && (featured.urgent || featured.fresh || (featured.error || "") !== ""))
+    readonly property bool tucked: settings.hidden && !expanded && !changing && !peek
     readonly property var featured: backend.featured
     readonly property var notes: notifications.list
     readonly property var banner: {
@@ -141,6 +149,7 @@ ApplicationWindow {
     // However it closed (Escape, a click elsewhere, the pointer leaving), the
     // island opens again on its first view, not on the panel left open.
     onExpandedChanged: if (!expanded) {
+        unpeek.restart()
         panelId = ""
         settingsOpen = false
         storeOpen = false
@@ -215,8 +224,10 @@ ApplicationWindow {
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
     // A popup (the shortcuts, a list of choices) can reach past the island.
+    // Hidden, only the strip along the top edge takes it.
     readonly property rect inputRect: help.visible || alertTime.popup.visible
         ? Qt.rect(0, 0, width, height)
+        : tucked ? Qt.rect(edge.x, 0, edge.width, edge.height)
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
                   Math.max(island.height, island.targetHeight))
     onInputRectChanged: surface.setInputRegion(win, inputRect)
@@ -260,12 +271,27 @@ ApplicationWindow {
     // so a pointer that slips off the edge doesn't make it jump.
     Timer { id: resting; interval: 250; onTriggered: win.hoverOpen = true }
     Timer { id: lingering; interval: 400 }
+    // The pointer gone from the edge and the island: back up, a moment later.
+    Timer {
+        id: unpeek
+        interval: 600
+        onTriggered: if (!hover.hovered && !edgeHover.hovered) win.peek = false
+    }
+    Connections {
+        target: edgeHover
+        function onHoveredChanged() {
+            if (edgeHover.hovered) { win.peek = true; unpeek.stop() }
+            else unpeek.restart()
+        }
+    }
     Connections {
         target: hover
         function onHoveredChanged() {
             if (hover.hovered) {
                 resting.restart()
+                unpeek.stop()
             } else {
+                unpeek.restart()
                 resting.stop()
                 if (win.hoverOpen)
                     lingering.restart()
@@ -279,11 +305,28 @@ ApplicationWindow {
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
+        // Hidden, the top edge where the island sits: the pointer there
+        // brings it down.
+        Item {
+            id: edge
+            objectName: "edge"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 0
+            width: Math.max(island.compactWidth, 240)
+            height: 4
+            enabled: settings.hidden
+            HoverHandler { id: edgeHover }
+        }
+
         Rectangle {
             id: island
             objectName: "island"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 0
+            // Hidden, above the top of the screen, sliding down when wanted.
+            y: win.tucked ? -height - 8 : 0
+            opacity: win.tucked ? 0 : 1
+            Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 200 } }
 
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
@@ -920,6 +963,38 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: settings.glass
                                 onToggled: { win.pinned = true; settings.glass = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Hidden")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "hiddenSwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: settings.hidden
+                                onToggled: { win.pinned = true; settings.hidden = checked }
                             }
                         }
 

@@ -45,5 +45,7 @@
   "Show or hide the shortcuts": "Vis eller skjul genvejene",
   "Shows the battery's icon beside the time while the island is closed.": "Viser batteriets ikon ved siden af klokkeslættet, mens øen er lukket.",
   "The download isn't what the store lists, so it wasn't installed.": "Det hentede er ikke det, butikken angiver, så det blev ikke installeret.",
-  "Turn Do Not Disturb on or off": "Slå Forstyr ikke til eller fra"
+  "Turn Do Not Disturb on or off": "Slå Forstyr ikke til eller fra",
+  "Hidden": "Skjult",
+  "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Intet øverst på skærmen, før noget ændrer sig, som opladeren eller lydstyrken, eller markøren når den øverste kant."
 }
