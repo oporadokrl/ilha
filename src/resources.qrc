@@ -8,6 +8,7 @@
         <file alias="store/index.json">../store/index.json</file>
         <file alias="examples/clock">examples/clock</file>
         <file alias="examples/volume">examples/volume</file>
+        <file alias="examples/brightness">examples/brightness</file>
         <file alias="examples/battery">examples/battery</file>
         <file alias="examples/music">examples/music</file>
         <file alias="examples/calendar">examples/calendar</file>

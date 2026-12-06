@@ -1,0 +1,39 @@
+#!/bin/bash
+# The screen's brightness, big across the island for a moment whenever it
+# changes, with its meter, as the volume is.
+# Waits on the kernel's backlight events through `udevadm monitor`; it never
+# polls.
+command -v brightnessctl >/dev/null || { echo "brightness: brightnessctl isn't installed" >&2; exit 1; }
+command -v udevadm >/dev/null || { echo "brightness: udevadm isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "brightness: jq isn't installed" >&2; exit 1; }
+# The screen's own backlight, if it has one: a desktop's monitor has none.
+device=$(brightnessctl -l -m -c backlight 2>/dev/null | head -1 | cut -d, -f1)
+[[ -n $device ]] || exit 0
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+# "amdgpu_bl1,backlight,8520,13%,65535": the percentage.
+current() { brightnessctl -d "$device" -m 2>/dev/null | cut -d, -f4 | tr -d %; }
+
+last=$(current)
+udevadm monitor --udev --subsystem-match=backlight 2>/dev/null | while read -r event; do
+  [[ $event == UDEV* && $event == *change* ]] || continue
+  now=$(current)
+  [[ -z $now || $now == "$last" ]] && continue
+  last=$now
+  # A sun as bright as the screen.
+  if ((now < 34)); then big=$'\U000F00DE'
+  elif ((now < 67)); then big=$'\U000F00DF'
+  else big=$'\U000F00E0'
+  fi
+  # Only the splash, as the volume: once the changes stop, an empty line
+  # takes it away.
+  jq -nc --arg text "$now%" --argjson progress "$(awk -v p="$now" 'BEGIN { print p / 100 }')" \
+    --arg big "$big" --arg detail "$(t Brightness Brilho)" \
+    '{icon: $big, text: $text, progress: $progress,
+      splash: {icon: $big, detail: $detail, seconds: 3}}'
+  [[ -n ${hide:-} ]] && kill "$hide" 2>/dev/null
+  { sleep 1.5; echo; } &
+  hide=$!
+done

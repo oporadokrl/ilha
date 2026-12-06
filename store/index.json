@@ -55,11 +55,11 @@
         "pt-BR": "Bateria"
       },
       "description": {
-        "en": "The charge, with a big splash when the charger goes in or comes out.",
-        "pt-BR": "A carga, com um destaque grande ao conectar ou desconectar o carregador."
+        "en": "The charge, with a big splash when the charger goes in or comes out; click for power saving.",
+        "pt-BR": "A carga, com um destaque grande ao conectar ou desconectar o carregador; clique para economizar energia."
       },
-      "sha256": "9f2fff10b8759cb457992f849c677a78a0b80d63aecdfe367d79d15e95d32cf2",
-      "size": 3011
+      "sha256": "a1f157c728ca7ef50e0169844dd6df9bc06f1ce2c6a1020e415999110d1e7909",
+      "size": 5333
     },
     {
       "id": "volume",
@@ -75,6 +75,21 @@
       },
       "sha256": "7b2fa84ee3c62c55c56d3ed5be75475d22724de070ee181c0819aac7c9d8eac2",
       "size": 2297
+    },
+    {
+      "id": "brightness",
+      "icon": "󰃠",
+      "file": "src/examples/brightness",
+      "name": {
+        "en": "Brightness",
+        "pt-BR": "Brilho"
+      },
+      "description": {
+        "en": "The screen's brightness, big for a moment whenever it changes.",
+        "pt-BR": "O brilho da tela, grande por um momento sempre que muda."
+      },
+      "sha256": "5b83a4e637cfd7ad279b9c9301672df8093d09c4dcffc4b993fb7ea24e5a6b3e",
+      "size": 1810
     },
     {
       "id": "music",

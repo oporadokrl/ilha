@@ -21,7 +21,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
   <img src="docs/icon-splash.png" alt="Icons only: the charger as a big icon inside a ring, and Bluetooth as a big icon alone">
 </p>
 
-- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, music, coding-agent limits, system updates, and Omarchy's indicators.
+- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, system updates, and Omarchy's indicators.
 - **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications show as one-line banners that open in full under the pointer, with their pictures, actions, and Do Not Disturb.
 - **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit.
 - **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
@@ -164,8 +164,9 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `clock` | The date and time | The month, with the next events from `omarchy-calendar-sync` |
 | `calendar` | An event about to start (counting down from 15 minutes) or on now; its reminders, as notifications | Join the meeting |
 | `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
-| `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out | |
+| `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out; yellow while power saving is on | Turn power saving on or off |
 | `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted | Mute |
+| `brightness` | The screen's brightness, big across the island for a moment whenever it changes | |
 | `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with buttons to go back, play or pause, and skip | Play or pause |
 | `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
