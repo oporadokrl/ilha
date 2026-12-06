@@ -9,7 +9,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 </p>
 
 <p align="center">
-  <img src="docs/open.png" alt="The open island: a grid of plugin tiles" width="420">
+  <img src="docs/open.png" alt="The open island: plugin tiles, switches, and the music playing with its buttons" width="420">
   <img src="docs/month.png" alt="The clock's panel: the month, with the next events under it" width="420">
 </p>
 
