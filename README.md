@@ -69,7 +69,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 **The plugin store**, at the foot of the settings (or <kbd>P</kbd>), lists the plugins installed, to remove, and the ones you don't have yet, to install. Removing moves a plugin to the trash. The plugins Ilha comes with install from Ilha itself, offline; others are listed in [`store/index.json`](store/index.json) here, and are downloaded and installed only when their size and SHA-256 match it. To add one, put it in `store/plugins/`, list it in the index, and run `bin/store-index`.
 
-**Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on.
+**Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on. At the foot, a plugin with buttons of its own is a wide card: the music playing, with buttons to go back, play or pause, and skip. However the island closes (<kbd>Esc</kbd>, a click elsewhere, the pointer leaving), it opens again on this first view, not on the panel left open.
 
 **Notifications** arrive as a banner for five seconds, or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it.
 - **Clicking** runs its default action, or else focuses the app that sent it.
@@ -136,6 +136,7 @@ done
 | `panel` | What opens when its tile is clicked: `"month"`, or a list of up to twelve rows, `[{"icon", "text", "detail", "click"}]`. |
 | `marks`, `rows` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), and rows to list under the month. |
 | `action` | A button at the foot of its panel. |
+| `controls` | Up to five buttons, `[{"icon", "text"}]`, the text as a tooltip: shows it as a wide card at the foot of the open island, with its text, detail and buttons, rather than as a tile. |
 | `switch`, `on` | Shows it as a small round button, lit while `on` is true, rather than as a tile. |
 | `close` | Clicking it closes the island first, for what happens on the screen under it (a screenshot, a recording). |
 
@@ -144,6 +145,7 @@ A line that isn't JSON is shown as plain text.
 Clicks reach the plugin on its stdin:
 - Clicking a tile without a panel, or a panel's `action` button, writes `click`.
 - A panel row with `"click": true` writes `click N`, counting from 0.
+- A button of its `controls` writes `control N`, counting from 0.
 
 A bash plugin that reads clicks in a background loop has to pass stdin along by name (`exec 3<&0` … `done <&3 &`), because bash gives a background job `/dev/null` otherwise.
 
@@ -160,7 +162,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out | |
 | `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted | Mute |
-| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv) | Play or pause |
+| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with buttons to go back, play or pause, and skip | Play or pause |
 | `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
@@ -172,6 +174,27 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `microphone` (store) | A switch for the microphone, red while muted | Mute or unmute |
 | `bluetooth` (store) | A switch for Bluetooth, when there is an adapter | Turn it on or off |
 | `system` (store) | How busy the processor is, and the memory in use | Memory, swap, load and uptime, and open btop |
+
+## What it costs
+
+Measured on a laptop running Omarchy, with the island open and closed over 25 minutes, thirteen plugins, and music playing:
+
+| | Memory (PSS) | Processor |
+|---|---|---|
+| The island | about 97 MiB | |
+| The plugins, in 35 small processes | about 13 MiB, none above 1.5 MiB | |
+| **In all** | **about 110 MiB** | **about 0.1% of one core** |
+
+Most of the island's memory is Qt and QML drawing it, glass included; its RSS, which counts shared libraries in full, is about 177 MiB. The processor stays near idle because the plugins wait on the system's own events (D-Bus, UPower, inotify, PulseAudio) rather than polling: in 25 minutes the island and its plugins used 7 seconds of processor time.
+
+PSS shares the memory of shared libraries out among the processes that use them, so it is the fairest total. To measure it on your own machine:
+
+```sh
+root=$(pgrep -x ilha)
+walk() { echo "$1"; for c in $(cat /proc/"$1"/task/*/children); do walk "$c"; done; }
+for p in $(walk "$root"); do awk '/^Pss:/ { print $2 }' /proc/"$p"/smaps_rollup; done |
+  awk '{ kb += $1 } END { printf "%.1f MiB\n", kb / 1024 }'
+```
 
 ## License
 

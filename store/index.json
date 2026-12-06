@@ -85,11 +85,11 @@
         "pt-BR": "Música"
       },
       "description": {
-        "en": "What any media player is playing; click to play or pause.",
-        "pt-BR": "O que qualquer player está tocando; clique para tocar ou pausar."
+        "en": "What any media player is playing, with buttons to go back, play or pause, and skip.",
+        "pt-BR": "O que qualquer player está tocando, com botões para voltar, tocar ou pausar, e pular."
       },
-      "sha256": "9e8594768b3de83648de3342b23141c62a48fe074d7a5e5ab738ca5c7de61e45",
-      "size": 3365
+      "sha256": "938e12187b060a13be0f5d702b1acab064b09cb98fe6c658b939caa3d62e4797",
+      "size": 4152
     },
     {
       "id": "agents",
