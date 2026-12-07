@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -17,10 +19,10 @@ ApplicationWindow {
     title: "Ilha"
     color: "transparent"
 
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
-    Material.background: theme.shell.surface
-    Material.foreground: theme.shell.text
+    Material.theme: Theme.light ? Material.Light : Material.Dark
+    Material.accent: Theme.accent
+    Material.background: Theme.shell.surface
+    Material.foreground: Theme.shell.text
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
@@ -43,14 +45,14 @@ ApplicationWindow {
     readonly property var panelItem: panelId === "" || banner !== null
         ? null : (items.find(item => item.id === panelId) || null)
 
-    readonly property var items: backend.items
+    readonly property var items: Backend.items
     // A plugin that asked for the whole island a moment (the charger going
     // in): big, then small again. Opening the island takes over from it.
-    readonly property var splash: backend.splash
+    readonly property var splash: Backend.splash
     readonly property bool splashing: splash.id !== undefined && !expanded
     // Icons only, in the settings: the splash as a big icon in a squarer
     // island, inside a ring that fills when it has a meter.
-    readonly property bool iconSplashing: splashing && settings.iconSplash
+    readonly property bool iconSplashing: splashing && Settings.iconSplash
     readonly property bool splashMeter: (splash.progress ?? -1) >= 0
     // Hidden, in the settings: the island stays above the top of the screen
     // until something changes (a splash, such as the charger, a switch or the
@@ -59,11 +61,11 @@ ApplicationWindow {
     property bool peek: false
     readonly property bool changing: splashing
         || (featured.id !== undefined && (featured.urgent || featured.fresh || (featured.error || "") !== ""))
-    readonly property bool tucked: settings.hidden && !expanded && !changing && !peek
-    readonly property var featured: backend.featured
-    readonly property var notes: notifications.list
+    readonly property bool tucked: Settings.hidden && !expanded && !changing && !peek
+    readonly property var featured: Backend.featured
+    readonly property var notes: Notifications.list
     readonly property var banner: {
-        const id = notifications.banner
+        const id = Notifications.banner
         if (!id)
             return null
         return notes.find(note => note.id === id) || null
@@ -90,24 +92,24 @@ ApplicationWindow {
     // The island's own colors: the shell's, or with glass on, frosted, see-
     // through over the blur Hyprland draws behind it, with light rims as a
     // pane of glass catches the light.
-    readonly property bool glass: settings.glass
+    readonly property bool glass: Settings.glass
     // How long every animation takes, from the settings: 1 as they are, 2
     // twice as slow, 0 none at all.
-    readonly property real motion: settings.animationTime / 100
+    readonly property real motion: Settings.animationTime / 100
     readonly property color frost: "#ffffff"
-    readonly property color paint: glass ? Qt.alpha(theme.shell.surface, theme.light ? 0.5 : 0.42) : theme.shell.surface
-    readonly property color edge: glass ? Qt.alpha(frost, theme.light ? 0.8 : 0.24) : theme.shell.border
-    readonly property color controlFill: glass ? Qt.alpha(frost, theme.light ? 0.35 : 0.07) : theme.shell.controlFill
-    readonly property color controlBorder: glass ? Qt.alpha(frost, theme.light ? 0.6 : 0.13) : theme.shell.controlBorder
-    readonly property color hoverFill: glass ? Qt.alpha(frost, theme.light ? 0.6 : 0.16) : theme.shell.hoverFill
-    readonly property color hoverBorder: glass ? Qt.alpha(frost, theme.light ? 0.9 : 0.3) : theme.shell.hoverBorder
+    readonly property color paint: glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
+    readonly property color edge: glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
+    readonly property color controlFill: glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
+    readonly property color controlBorder: glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
+    readonly property color hoverFill: glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
+    readonly property color hoverBorder: glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
 
     property bool settingsOpen: false
     // The plugin store, opened from the settings.
     property bool storeOpen: false
     readonly property bool overview: panelItem === null && !settingsOpen && !storeOpen
     // A catalog's text in the island's language: "pt-BR", then "pt", then English.
-    function localized(texts, language) {
+    function localized(texts: var, language: string): string {
         if (!texts)
             return ""
         const base = language.split("-")[0]
@@ -118,13 +120,13 @@ ApplicationWindow {
     function openStore() {
         pinned = true
         storeOpen = true
-        store.refresh()
+        Store.refresh()
     }
-    function expand() { pinned = true; backend.endSplash() }
+    function expand() { pinned = true; Backend.endSplash() }
     // The notifications key: a second press closes what the first opened.
     function toggle() { if (pinned) collapse(); else expand() }
     // A tile with a panel opens it; any other is clicked.
-    function openTile(item) {
+    function openTile(item: var): void {
         if (item.panel && item.panel.kind) {
             monthOffset = 0
             panelId = item.id
@@ -132,13 +134,13 @@ ApplicationWindow {
         } else {
             if (item.close)
                 collapse()
-            backend.activate(item.id)
+            Backend.activate(item.id)
         }
     }
     function closePanel() { panelId = ""; settingsOpen = false; storeOpen = false }
     function back() {
         if (choosing) { alertTime.popup.close(); edgePressure.popup.close(); animationTime.popup.close() }
-        else if (splashing) backend.endSplash()
+        else if (splashing) Backend.endSplash()
         else if (storeOpen) storeOpen = false // back to the settings
         else if (panelItem !== null || settingsOpen) closePanel()
         else collapse()
@@ -152,7 +154,7 @@ ApplicationWindow {
         hoverOpen = false
         lingering.stop()
         if (banner !== null)
-            notifications.endBanner()
+            Notifications.endBanner()
     }
     // However it closed (Escape, a click elsewhere, the pointer leaving), the
     // island opens again on its first view, not on the panel left open.
@@ -165,14 +167,14 @@ ApplicationWindow {
         selected = 0
         byKeyboard = false
     }
-    function select(step) {
+    function select(step: int): void {
         pinned = true
         byKeyboard = true
         if (rows.length > 0)
             selected = (selected + step + rows.length) % rows.length
     }
     // Up and down: one notification at a time, or a row of four tiles.
-    function step(direction) {
+    function step(direction: int): int {
         const first = notes.length, end = notes.length + tileItems.length
         const inTiles = selected >= first && selected < end && banner === null
         const next = selected + direction * 4
@@ -180,45 +182,45 @@ ApplicationWindow {
             return direction * 4
         return direction
     }
-    function activate(row) {
+    function activate(row: var): void {
         if (!row)
             return
         if (row.kind === "note")
-            notifications.activate(row.data.id)
+            Notifications.activate(row.data.id)
         else
             openTile(row.data)
     }
     function activateSelected() {
         if (panelItem !== null) {
             if (panelItem.action !== "")
-                backend.activate(panelItem.id)
+                Backend.activate(panelItem.id)
         } else if (expanded && selected < rows.length)
             activate(rows[selected])
         else if (featured.id !== undefined)
-            backend.activate(featured.id)
+            Backend.activate(featured.id)
     }
     function dismissSelected() {
         const row = rows[selected]
         if (row && row.kind === "note")
-            notifications.dismiss(row.data.id)
+            Notifications.dismiss(row.data.id)
     }
 
     // A named theme color ("red"), a color of its own ("#ff8800"), or the accent.
-    function tint(item) {
+    function tint(item: var): color {
         if (item.error !== "" || item.urgent)
-            return theme.colors.red
+            return Theme.colors.red
         if (item.color.startsWith("#"))
             return item.color
-        return theme.colors[item.color] || theme.accent
+        return Theme.colors[item.color] || Theme.accent
     }
-    function headline(item) {
+    function headline(item: var): string {
         if (item.error === "start")
             return qsTr("%1 couldn't start").arg(item.name)
         if (item.error !== "")
             return qsTr("%1 stopped").arg(item.name)
         return item.text
     }
-    function glyph(item) {
+    function glyph(item: var): string {
         return item.error !== "" ? "" : item.icon
     }
 
@@ -227,7 +229,7 @@ ApplicationWindow {
     // moving away isn't the user dismissing it.
     onActiveChanged: if (!active) pinned = false
     // The keyboard only while it was opened on purpose.
-    onPinnedChanged: surface.setKeyboard(win, pinned)
+    onPinnedChanged: Surface.setKeyboard(win, pinned)
 
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
@@ -238,7 +240,7 @@ ApplicationWindow {
         : tucked ? Qt.rect(edge.x, 0, edge.width, edge.height)
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
                   Math.max(island.height, island.targetHeight))
-    onInputRectChanged: surface.setInputRegion(win, inputRect)
+    onInputRectChanged: Surface.setInputRegion(win, inputRect)
 
     Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }
@@ -260,11 +262,11 @@ ApplicationWindow {
         sequences: ["Delete", "Backspace"]
         onActivated: !win.overview ? win.closePanel() : win.dismissSelected()
     }
-    Shortcut { sequence: "C"; onActivated: notifications.dismissAll() }
-    Shortcut { sequence: "D"; onActivated: notifications.doNotDisturb = !notifications.doNotDisturb }
+    Shortcut { sequence: "C"; onActivated: Notifications.dismissAll() }
+    Shortcut { sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
     Shortcut { sequence: "Escape"; onActivated: win.back() }
-    Shortcut { sequence: "O"; onActivated: backend.openPluginDirectory() }
-    Shortcut { sequence: "R"; onActivated: backend.reload() }
+    Shortcut { sequence: "O"; onActivated: Backend.openPluginDirectory() }
+    Shortcut { sequence: "R"; onActivated: Backend.reload() }
     Shortcut {
         sequence: "P"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true; win.openStore() }
@@ -289,7 +291,7 @@ ApplicationWindow {
     // settings ask, so passing by the top of the screen doesn't bring it.
     Timer {
         id: pressing
-        interval: Math.max(1, settings.edgePressure)
+        interval: Math.max(1, Settings.edgePressure)
         onTriggered: if (edgeHover.hovered) win.peek = true
     }
     Connections {
@@ -297,7 +299,7 @@ ApplicationWindow {
         function onHoveredChanged() {
             if (edgeHover.hovered) {
                 unpeek.stop()
-                if (settings.edgePressure > 0) pressing.restart()
+                if (Settings.edgePressure > 0) pressing.restart()
                 else win.peek = true
             } else {
                 pressing.stop()
@@ -335,7 +337,7 @@ ApplicationWindow {
             y: 0
             width: Math.max(island.compactWidth, 240)
             height: 4
-            enabled: settings.hidden
+            enabled: Settings.hidden
             HoverHandler { id: edgeHover }
         }
 
@@ -369,7 +371,7 @@ ApplicationWindow {
             // between a capsule and a rounded panel instead of jumping. Open,
             // it keeps the windows' rounding, but never less than a panel's
             // that grew out of a capsule should have.
-            property real corner: win.expanded ? Math.max(theme.radius, 16) : win.iconSplashing ? 40 : 400
+            property real corner: win.expanded ? Math.max(Theme.radius, 16) : win.iconSplashing ? 40 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
             Behavior on corner { NumberAnimation { duration: (win.expanded ? 140 : 420) * win.motion; easing.type: Easing.OutCubic } }
@@ -380,9 +382,9 @@ ApplicationWindow {
             readonly property bool alarmed: win.featured.urgent || (win.featured.error || "") !== ""
                 || (win.banner !== null && win.banner.critical)
             color: win.paint
-            border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, theme.shell.borderWidth) : 1
+            border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
             // In the accent color if the settings ask, always but for an alarm.
-            border.color: alarmed ? theme.colors.red : settings.accentBorder ? theme.accent
+            border.color: alarmed ? Theme.colors.red : Settings.accentBorder ? Theme.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 * win.motion } }
             Behavior on color { ColorAnimation { duration: 200 * win.motion } }
@@ -394,7 +396,7 @@ ApplicationWindow {
                 radius: Math.max(0, parent.radius - parent.border.width)
                 visible: win.glass
                 gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.alpha(win.frost, theme.light ? 0.4 : 0.12) }
+                    GradientStop { position: 0; color: Qt.alpha(win.frost, Theme.light ? 0.4 : 0.12) }
                     GradientStop { position: 0.5; color: Qt.alpha(win.frost, 0) }
                 }
             }
@@ -454,13 +456,13 @@ ApplicationWindow {
                     implicitHeight: 7
                     radius: 3.5
                     // Quieter while Do Not Disturb holds them back.
-                    color: notifications.doNotDisturb ? theme.colors.muted : theme.accent
+                    color: Notifications.doNotDisturb ? Theme.colors.muted : Theme.accent
                 }
                 Label {
                     visible: win.news !== null
                     textFormat: Text.PlainText
                     text: win.news !== null ? win.glyph(win.news) : ""
-                    color: win.news !== null ? win.tint(win.news) : theme.accent
+                    color: win.news !== null ? win.tint(win.news) : Theme.accent
                     font.pixelSize: 13
                 }
                 Label {
@@ -471,7 +473,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     text: win.news !== null ? win.headline(win.news)
                         : win.items.length === 0 ? qsTr("No plugins yet") : ""
-                    color: win.news !== null ? theme.foreground : theme.colors.muted
+                    color: win.news !== null ? Theme.foreground : Theme.colors.muted
                     font.pixelSize: 13
                     font.bold: win.news !== null
                 }
@@ -486,11 +488,11 @@ ApplicationWindow {
                 }
                 Label {
                     objectName: "compactBattery"
-                    visible: settings.compactBattery && win.battery !== null
+                    visible: Settings.compactBattery && win.battery !== null
                     textFormat: Text.PlainText
                     text: win.battery !== null ? win.glyph(win.battery) : ""
                     color: win.battery !== null && (win.battery.urgent || win.battery.color !== "")
-                        ? win.tint(win.battery) : theme.foreground
+                        ? win.tint(win.battery) : Theme.foreground
                     font.pixelSize: 17
                 }
             }
@@ -509,7 +511,7 @@ ApplicationWindow {
                     width: parent.width * Math.max(0, win.news !== null ? win.news.progress : 0)
                     height: parent.height
                     radius: 1
-                    color: win.news !== null ? win.tint(win.news) : theme.accent
+                    color: win.news !== null ? win.tint(win.news) : Theme.accent
                 }
             }
 
@@ -521,8 +523,8 @@ ApplicationWindow {
                 anchors.leftMargin: 30
                 anchors.rightMargin: 34
                 spacing: 20
-                opacity: win.splashing && !settings.iconSplash ? 1 : 0
-                scale: win.splashing && !settings.iconSplash ? 1 : 0.9
+                opacity: win.splashing && !Settings.iconSplash ? 1 : 0
+                scale: win.splashing && !Settings.iconSplash ? 1 : 0.9
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack } }
@@ -531,7 +533,7 @@ ApplicationWindow {
                     id: splashGlyph
                     textFormat: Text.PlainText
                     text: win.splash.id !== undefined ? (win.glyph(win.splash) || "•") : ""
-                    color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                    color: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
                     font.pixelSize: 52
                     // It arrives with a little bounce.
                     SequentialAnimation on scale {
@@ -567,13 +569,13 @@ ApplicationWindow {
                         Layout.topMargin: 4
                         implicitHeight: 6
                         radius: 3
-                        color: Qt.alpha(theme.foreground, 0.15)
+                        color: Qt.alpha(Theme.foreground, 0.15)
                         Rectangle {
                             x: win.rightToLeft ? parent.width - width : 0
                             width: parent.width * Math.max(0, Math.min(1, win.splash.progress ?? 0))
                             height: parent.height
                             radius: 3
-                            color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                            color: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
                             Behavior on width { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
                         }
                     }
@@ -593,7 +595,7 @@ ApplicationWindow {
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack } }
-                readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
+                readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
                 property real progress: Math.max(0, Math.min(1, win.splash.progress ?? 0))
                 Behavior on progress { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
 
@@ -604,7 +606,7 @@ ApplicationWindow {
                     preferredRendererType: Shape.CurveRenderer
                     // The track, then the meter from the top, clockwise.
                     ShapePath {
-                        strokeColor: Qt.alpha(theme.foreground, 0.15)
+                        strokeColor: Qt.alpha(Theme.foreground, 0.15)
                         strokeWidth: 8
                         fillColor: "transparent"
                         PathAngleArc { centerX: 54; centerY: 54; radiusX: 48; radiusY: 48; startAngle: 0; sweepAngle: 360 }
@@ -707,12 +709,12 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 Layout.preferredHeight: 84
-                                radius: Math.min(6, theme.radius)
+                                radius: Math.min(6, Theme.radius)
                                 // A control of the shell's: its fill and border at rest, and
                                 // the pointer's under it or the arrows on it.
                                 readonly property bool alarmed: modelData.urgent || modelData.error !== ""
                                 color: chosen ? win.hoverFill : win.controlFill
-                                border.width: alarmed ? 1 : chosen ? theme.shell.hoverBorderWidth : theme.shell.controlBorderWidth
+                                border.width: alarmed ? 1 : chosen ? Theme.shell.hoverBorderWidth : Theme.shell.controlBorderWidth
                                 border.color: alarmed ? win.tint(modelData) : chosen ? win.hoverBorder : win.controlBorder
 
                                 HoverHandler {
@@ -759,7 +761,7 @@ ApplicationWindow {
                                     width: parent.width - 16
                                     height: 2
                                     radius: 1
-                                    color: Qt.alpha(theme.foreground, 0.15)
+                                    color: Qt.alpha(Theme.foreground, 0.15)
                                     Rectangle {
                                         x: win.rightToLeft ? parent.width - width : 0
                                         width: parent.width * Math.max(0, Math.min(1, tile.modelData.progress ?? 0))
@@ -795,8 +797,8 @@ ApplicationWindow {
                                 color: modelData.on ? win.tint(modelData)
                                      : chosen ? win.hoverFill : win.controlFill
                                 border.width: modelData.on && !chosen ? 0
-                                    : chosen ? Math.max(1, theme.shell.hoverBorderWidth) : theme.shell.controlBorderWidth
-                                border.color: modelData.on ? theme.shell.text : chosen ? win.hoverBorder : win.controlBorder
+                                    : chosen ? Math.max(1, Theme.shell.hoverBorderWidth) : Theme.shell.controlBorderWidth
+                                border.color: modelData.on ? Theme.shell.text : chosen ? win.hoverBorder : win.controlBorder
 
                                 HoverHandler { onHoveredChanged: if (hovered) win.selected = toggle.rowIndex }
                                 TapHandler {
@@ -809,7 +811,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     textFormat: Text.PlainText
                                     text: win.glyph(toggle.modelData) || "•"
-                                    color: toggle.modelData.on ? theme.accentForeground : theme.foreground
+                                    color: toggle.modelData.on ? Theme.accentForeground : Theme.foreground
                                     opacity: toggle.modelData.on ? 1 : 0.7
                                     font.pixelSize: 15
                                 }
@@ -827,9 +829,9 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
                             Layout.preferredHeight: 64
-                            radius: Math.min(6, theme.radius)
+                            radius: Math.min(6, Theme.radius)
                             color: playerHover.hovered ? win.hoverFill : win.controlFill
-                            border.width: playerHover.hovered ? theme.shell.hoverBorderWidth : theme.shell.controlBorderWidth
+                            border.width: playerHover.hovered ? Theme.shell.hoverBorderWidth : Theme.shell.controlBorderWidth
                             border.color: playerHover.hovered ? win.hoverBorder : win.controlBorder
 
                             HoverHandler { id: playerHover }
@@ -882,7 +884,7 @@ ApplicationWindow {
                                         font.pixelSize: 20
                                         ToolTip.visible: hovered && modelData.text !== ""
                                         ToolTip.text: modelData.text
-                                        onClicked: backend.control(player.modelData.id, index)
+                                        onClicked: Backend.control(player.modelData.id, index)
                                     }
                                 }
                             }
@@ -903,7 +905,7 @@ ApplicationWindow {
                             ToolButton {
                                 objectName: "back"
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 34
                                 implicitHeight: 34
                                 text: win.rightToLeft ? "›" : "‹"
@@ -913,7 +915,7 @@ ApplicationWindow {
                             Label {
                                 textFormat: Text.PlainText
                                 text: win.panelItem !== null ? win.glyph(win.panelItem) : ""
-                                color: win.panelItem !== null ? win.tint(win.panelItem) : theme.accent
+                                color: win.panelItem !== null ? win.tint(win.panelItem) : Theme.accent
                                 font.pixelSize: 18
                             }
                             ColumnLayout {
@@ -963,11 +965,11 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignRight
                             flat: true
                             focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
+                            Material.roundedScale: Theme.radius
                             font.pixelSize: 12
                             font.capitalization: Font.MixedCase
                             text: win.panelItem !== null ? win.panelItem.action : ""
-                            onClicked: backend.activate(win.panelItem.id)
+                            onClicked: Backend.activate(win.panelItem.id)
                         }
                     }
 
@@ -984,7 +986,7 @@ ApplicationWindow {
                             spacing: 8
                             ToolButton {
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 34
                                 implicitHeight: 34
                                 text: win.rightToLeft ? "\u203a" : "\u2039"
@@ -1028,8 +1030,8 @@ ApplicationWindow {
                             Switch {
                                 objectName: "compactBatterySwitch"
                                 focusPolicy: Qt.NoFocus
-                                checked: settings.compactBattery
-                                onToggled: { win.pinned = true; settings.compactBattery = checked }
+                                checked: Settings.compactBattery
+                                onToggled: { win.pinned = true; Settings.compactBattery = checked }
                             }
                         }
 
@@ -1060,8 +1062,8 @@ ApplicationWindow {
                             Switch {
                                 objectName: "glassSwitch"
                                 focusPolicy: Qt.NoFocus
-                                checked: settings.glass
-                                onToggled: { win.pinned = true; settings.glass = checked }
+                                checked: Settings.glass
+                                onToggled: { win.pinned = true; Settings.glass = checked }
                             }
                         }
 
@@ -1092,8 +1094,8 @@ ApplicationWindow {
                             Switch {
                                 objectName: "accentBorderSwitch"
                                 focusPolicy: Qt.NoFocus
-                                checked: settings.accentBorder
-                                onToggled: { win.pinned = true; settings.accentBorder = checked }
+                                checked: Settings.accentBorder
+                                onToggled: { win.pinned = true; Settings.accentBorder = checked }
                             }
                         }
 
@@ -1124,8 +1126,8 @@ ApplicationWindow {
                             Switch {
                                 objectName: "hiddenSwitch"
                                 focusPolicy: Qt.NoFocus
-                                checked: settings.hidden
-                                onToggled: { win.pinned = true; settings.hidden = checked }
+                                checked: Settings.hidden
+                                onToggled: { win.pinned = true; Settings.hidden = checked }
                             }
                         }
 
@@ -1133,7 +1135,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
                             spacing: 12
-                            visible: settings.hidden
+                            visible: Settings.hidden
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
@@ -1158,20 +1160,20 @@ ApplicationWindow {
                                 id: edgePressure
                                 objectName: "edgePressure"
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 110
                                 font.pixelSize: 12
-                                readonly property var milliseconds: [0, 200, 500, 1000]
+                                readonly property list<int> milliseconds: [0, 200, 500, 1000]
                                 model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm")]
                                 // A value set by hand in the file shows as the nearest choice.
                                 currentIndex: {
                                     let best = 0
                                     for (let i = 0; i < milliseconds.length; ++i)
-                                        if (Math.abs(milliseconds[i] - settings.edgePressure) < Math.abs(milliseconds[best] - settings.edgePressure))
+                                        if (Math.abs(milliseconds[i] - Settings.edgePressure) < Math.abs(milliseconds[best] - Settings.edgePressure))
                                             best = i
                                     return best
                                 }
-                                onActivated: index => settings.edgePressure = milliseconds[index]
+                                onActivated: index => Settings.edgePressure = milliseconds[index]
                                 onPressedChanged: if (pressed) win.pinned = true
                                 Connections {
                                     target: edgePressure.popup
@@ -1207,8 +1209,8 @@ ApplicationWindow {
                             Switch {
                                 objectName: "iconSplashSwitch"
                                 focusPolicy: Qt.NoFocus
-                                checked: settings.iconSplash
-                                onToggled: { win.pinned = true; settings.iconSplash = checked }
+                                checked: Settings.iconSplash
+                                onToggled: { win.pinned = true; Settings.iconSplash = checked }
                             }
                         }
 
@@ -1240,20 +1242,20 @@ ApplicationWindow {
                                 id: animationTime
                                 objectName: "animationTime"
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 110
                                 font.pixelSize: 12
-                                readonly property var percents: [0, 50, 100, 150, 200]
+                                readonly property list<int> percents: [0, 50, 100, 150, 200]
                                 model: [qsTr("Off"), qsTr("Fast"), qsTr("Normal"), qsTr("Slow"), qsTr("Slower")]
                                 // A value set by hand in the file shows as the nearest choice.
                                 currentIndex: {
                                     let best = 0
                                     for (let i = 0; i < percents.length; ++i)
-                                        if (Math.abs(percents[i] - settings.animationTime) < Math.abs(percents[best] - settings.animationTime))
+                                        if (Math.abs(percents[i] - Settings.animationTime) < Math.abs(percents[best] - Settings.animationTime))
                                             best = i
                                     return best
                                 }
-                                onActivated: index => settings.animationTime = percents[index]
+                                onActivated: index => Settings.animationTime = percents[index]
                                 onPressedChanged: if (pressed) win.pinned = true
                                 Connections {
                                     target: animationTime.popup
@@ -1291,10 +1293,10 @@ ApplicationWindow {
                                 id: alertTime
                                 objectName: "alertTime"
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 110
                                 font.pixelSize: 12
-                                readonly property var seconds: [5, 10, 30, 60, 300]
+                                readonly property list<int> seconds: [5, 10, 30, 60, 300]
                                 model: seconds.map(value => value < 60
                                     ? qsTr("%Ln s", "", value)
                                     : qsTr("%Ln min", "", value / 60))
@@ -1302,11 +1304,11 @@ ApplicationWindow {
                                 currentIndex: {
                                     let best = 0
                                     for (let i = 0; i < seconds.length; ++i)
-                                        if (Math.abs(seconds[i] - settings.alertSeconds) < Math.abs(seconds[best] - settings.alertSeconds))
+                                        if (Math.abs(seconds[i] - Settings.alertSeconds) < Math.abs(seconds[best] - Settings.alertSeconds))
                                             best = i
                                     return best
                                 }
-                                onActivated: index => settings.alertSeconds = seconds[index]
+                                onActivated: index => Settings.alertSeconds = seconds[index]
                                 // Choosing keeps the island open, as a click on it does.
                                 onPressedChanged: if (pressed) win.pinned = true
                                 // The list takes the keyboard while open, so Escape and
@@ -1325,7 +1327,7 @@ ApplicationWindow {
                             Layout.topMargin: 8
                             flat: true
                             focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
+                            Material.roundedScale: Theme.radius
                             font.pixelSize: 13
                             font.capitalization: Font.MixedCase
                             text: "\uDB81\uDCDC  " + qsTr("Plugin store")
@@ -1347,7 +1349,7 @@ ApplicationWindow {
                             spacing: 8
                             ToolButton {
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 implicitWidth: 34
                                 implicitHeight: 34
                                 text: win.rightToLeft ? "\u203a" : "\u2039"
@@ -1362,7 +1364,7 @@ ApplicationWindow {
                                 font.bold: true
                             }
                             BusyIndicator {
-                                visible: store.loading || store.busy !== ""
+                                visible: Store.loading || Store.busy !== ""
                                 running: visible
                                 implicitWidth: 24
                                 implicitHeight: 24
@@ -1382,16 +1384,16 @@ ApplicationWindow {
                                 mismatch: qsTr("The download isn't what the store lists, so it wasn't installed."),
                                 write: qsTr("Couldn't write to the plugins folder."),
                                 remove: qsTr("Couldn't move the plugin to the trash.")
-                            })[store.problem] || ""
-                            color: store.problem === "offline" ? theme.foreground : theme.colors.red
-                            opacity: store.problem === "offline" ? 0.6 : 1
+                            })[Store.problem] || ""
+                            color: Store.problem === "offline" ? Theme.foreground : Theme.colors.red
+                            opacity: Store.problem === "offline" ? 0.6 : 1
                             font.pixelSize: 12
                         }
 
                         Repeater {
                             model: [
-                                { title: qsTr("Installed"), entries: store.installed, installed: true },
-                                { title: qsTr("Available"), entries: store.available, installed: false }
+                                { title: qsTr("Installed"), entries: Store.installed, installed: true },
+                                { title: qsTr("Available"), entries: Store.available, installed: false }
                             ]
                             delegate: ColumnLayout {
                                 id: section
@@ -1427,13 +1429,13 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 8
                                         spacing: 10
-                                        readonly property string name: win.localized(modelData.name, translator.language)
+                                        readonly property string name: win.localized(modelData.name, Translator.language)
                                         Label {
                                             Layout.preferredWidth: 22
                                             horizontalAlignment: Text.AlignHCenter
                                             textFormat: Text.PlainText
                                             text: entry.modelData.icon || "\uf12e"
-                                            color: theme.accent
+                                            color: Theme.accent
                                             font.pixelSize: 16
                                         }
                                         ColumnLayout {
@@ -1452,7 +1454,7 @@ ApplicationWindow {
                                                 visible: text !== ""
                                                 elide: Text.ElideRight
                                                 textFormat: Text.PlainText
-                                                text: win.localized(entry.modelData.description, translator.language)
+                                                text: win.localized(entry.modelData.description, Translator.language)
                                                 opacity: 0.6
                                                 font.pixelSize: 11
                                             }
@@ -1461,15 +1463,15 @@ ApplicationWindow {
                                             objectName: section.modelData.installed ? "removeButton" : "installButton"
                                             flat: true
                                             focusPolicy: Qt.NoFocus
-                                            enabled: store.busy === ""
-                                            Material.roundedScale: theme.radius
-                                            Material.foreground: section.modelData.installed ? theme.colors.red : theme.accent
+                                            enabled: Store.busy === ""
+                                            Material.roundedScale: Theme.radius
+                                            Material.foreground: section.modelData.installed ? Theme.colors.red : Theme.accent
                                             font.pixelSize: 12
                                             font.capitalization: Font.MixedCase
                                             text: section.modelData.installed ? qsTr("Remove")
-                                                : store.busy === entry.modelData.id ? qsTr("Installing…") : qsTr("Install")
-                                            onClicked: section.modelData.installed ? store.remove(entry.modelData.id)
-                                                                                   : store.install(entry.modelData.id)
+                                                : Store.busy === entry.modelData.id ? qsTr("Installing…") : qsTr("Install")
+                                            onClicked: section.modelData.installed ? Store.remove(entry.modelData.id)
+                                                                                   : Store.install(entry.modelData.id)
                                         }
                                     }
                                 }
@@ -1493,7 +1495,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         text: chosen === null ? " "
                             : win.headline(chosen) + "  ·  " + (chosen.error !== "" ? chosen.errorDetail : (chosen.detail || chosen.name))
-                        color: theme.foreground
+                        color: Theme.foreground
                         opacity: chosen === null ? 0 : 0.7
                         font.pixelSize: 12
                     }
@@ -1514,8 +1516,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
-                            text: qsTr("Add an executable to %1. Press O to open the folder.").arg(backend.pluginDirectory)
-                            color: theme.foreground
+                            text: qsTr("Add an executable to %1. Press O to open the folder.").arg(Backend.pluginDirectory)
+                            color: Theme.foreground
                             opacity: 0.6
                             font.pixelSize: 12
                         }
@@ -1533,18 +1535,18 @@ ApplicationWindow {
                             objectName: "dndButton"
                             flat: true
                             focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
-                            text: (notifications.doNotDisturb ? "  " : "  ") + qsTr("Do Not Disturb")
+                            Material.roundedScale: Theme.radius
+                            text: (Notifications.doNotDisturb ? "  " : "  ") + qsTr("Do Not Disturb")
                             font.pixelSize: 12
                             font.capitalization: Font.MixedCase
-                            Material.foreground: notifications.doNotDisturb ? theme.accent : theme.foreground
-                            onClicked: notifications.doNotDisturb = !notifications.doNotDisturb
+                            Material.foreground: Notifications.doNotDisturb ? Theme.accent : Theme.foreground
+                            onClicked: Notifications.doNotDisturb = !Notifications.doNotDisturb
                         }
                         Item { Layout.fillWidth: true }
                         ToolButton {
                             objectName: "settingsButton"
                             focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
+                            Material.roundedScale: Theme.radius
                             implicitWidth: 36
                             implicitHeight: 36
                             text: "\uf013"
@@ -1562,11 +1564,11 @@ ApplicationWindow {
                             visible: win.notes.length > 0
                             flat: true
                             focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
+                            Material.roundedScale: Theme.radius
                             text: qsTr("Clear all")
                             font.pixelSize: 12
                             font.capitalization: Font.MixedCase
-                            onClicked: notifications.dismissAll()
+                            onClicked: Notifications.dismissAll()
                         }
                     }
                 }
@@ -1591,16 +1593,16 @@ ApplicationWindow {
             implicitHeight: noteLayout.implicitHeight + (open ? 16 : 8)
             Behavior on implicitHeight { NumberAnimation { duration: 150 * win.motion; easing.type: Easing.OutCubic } }
             clip: true
-            radius: Math.min(6, theme.radius)
+            radius: Math.min(6, Theme.radius)
             color: index_ === win.selected ? win.hoverFill : "transparent"
-            border.width: data_.critical ? 1 : index_ === win.selected ? theme.shell.hoverBorderWidth : 0
-            border.color: data_.critical ? theme.colors.red : win.hoverBorder
+            border.width: data_.critical ? 1 : index_ === win.selected ? Theme.shell.hoverBorderWidth : 0
+            border.color: data_.critical ? Theme.colors.red : win.hoverBorder
 
             HoverHandler {
                 id: noteHover
                 onHoveredChanged: if (hovered) { win.selected = note.index_; win.byKeyboard = false }
             }
-            TapHandler { onTapped: notifications.activate(note.data_.id) }
+            TapHandler { onTapped: Notifications.activate(note.data_.id) }
 
             RowLayout {
                 id: noteLayout
@@ -1630,7 +1632,7 @@ ApplicationWindow {
                         visible: !picture.visible
                         textFormat: Text.PlainText
                         text: note.data_.glyph || ""
-                        color: note.data_.critical ? theme.colors.red : theme.accent
+                        color: note.data_.critical ? Theme.colors.red : Theme.accent
                         font.pixelSize: note.open ? 20 : 14
                     }
                 }
@@ -1681,7 +1683,7 @@ ApplicationWindow {
                             opacity: closeHover.hovered ? 1 : 0.5
                             font.pixelSize: 12
                             HoverHandler { id: closeHover }
-                            TapHandler { onTapped: notifications.dismiss(note.data_.id) }
+                            TapHandler { onTapped: Notifications.dismiss(note.data_.id) }
                         }
                     }
                     Label {
@@ -1717,11 +1719,11 @@ ApplicationWindow {
                                 required property int index
                                 flat: true
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
+                                Material.roundedScale: Theme.radius
                                 font.pixelSize: 12
                                 font.capitalization: Font.MixedCase
                                 text: modelData
-                                onClicked: notifications.press(note.data_.id, index)
+                                onClicked: Notifications.press(note.data_.id, index)
                             }
                         }
                     }
@@ -1752,14 +1754,14 @@ ApplicationWindow {
             readonly property int days: new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
 
             // The language is an argument only so a switch writes them again.
-            function title(first, language) {
+            function title(first: date, language: string): string {
                 const name = Qt.locale().standaloneMonthName(first.getMonth(), Locale.LongFormat)
                 return name.charAt(0).toLocaleUpperCase() + name.slice(1) + " " + first.getFullYear()
             }
-            function weekday(column, language) {
+            function weekday(column: int, language: string): string {
                 return Qt.locale().dayName((Qt.locale().firstDayOfWeek + column) % 7, Locale.NarrowFormat)
             }
-            function key(day) {
+            function key(day: date): string {
                 return day.getFullYear() + "-" + String(day.getMonth() + 1).padStart(2, "0")
                     + "-" + String(day.getDate()).padStart(2, "0")
             }
@@ -1769,7 +1771,7 @@ ApplicationWindow {
                 ToolButton {
                     objectName: "previousMonth"
                     focusPolicy: Qt.NoFocus
-                    Material.roundedScale: theme.radius
+                    Material.roundedScale: Theme.radius
                     implicitWidth: 34
                     implicitHeight: 30
                     text: win.rightToLeft ? "›" : "‹"
@@ -1780,7 +1782,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     textFormat: Text.PlainText
-                    text: month.title(month.first, translator.language)
+                    text: month.title(month.first, Translator.language)
                     font.pixelSize: 13
                     font.bold: true
                     // Clicking the month's name comes back to this one.
@@ -1789,7 +1791,7 @@ ApplicationWindow {
                 ToolButton {
                     objectName: "nextMonth"
                     focusPolicy: Qt.NoFocus
-                    Material.roundedScale: theme.radius
+                    Material.roundedScale: Theme.radius
                     implicitWidth: 34
                     implicitHeight: 30
                     text: win.rightToLeft ? "‹" : "›"
@@ -1811,7 +1813,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 1
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
-                        text: month.weekday(index, translator.language)
+                        text: month.weekday(index, Translator.language)
                         opacity: 0.5
                         font.pixelSize: 11
                     }
@@ -1836,18 +1838,19 @@ ApplicationWindow {
                             width: 28
                             height: 28
                             radius: 14
-                            color: cell.today ? theme.accent : "transparent"
+                            color: cell.today ? Theme.accent : "transparent"
                         }
                         Label {
                             anchors.centerIn: parent
                             textFormat: Text.PlainText
                             text: cell.day.getDate().toLocaleString(Qt.locale(), 'f', 0)
-                            color: cell.today ? theme.accentForeground : theme.foreground
+                            color: cell.today ? Theme.accentForeground : Theme.foreground
                             opacity: cell.inMonth ? 1 : 0.3
                             font.pixelSize: 12
                             font.bold: cell.today
                         }
                         Rectangle {
+                            objectName: "monthMark"
                             visible: month.marks.indexOf(month.key(cell.day)) >= 0
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
@@ -1855,7 +1858,7 @@ ApplicationWindow {
                             width: 4
                             height: 4
                             radius: 2
-                            color: cell.today ? theme.accentForeground : theme.accent
+                            color: cell.today ? Theme.accentForeground : Theme.accent
                             opacity: cell.inMonth ? 1 : 0.4
                         }
                     }
@@ -1882,7 +1885,7 @@ ApplicationWindow {
                     required property int index
                     Layout.fillWidth: true
                     implicitHeight: rowLayout.implicitHeight + 12
-                    radius: Math.min(6, theme.radius)
+                    radius: Math.min(6, Theme.radius)
                     color: modelData.clickable && rowHover.hovered ? win.hoverFill : "transparent"
 
                     HoverHandler {
@@ -1891,7 +1894,7 @@ ApplicationWindow {
                     }
                     TapHandler {
                         enabled: panelRow.modelData.clickable
-                        onTapped: backend.activateRow(rowsBody.item_.id, panelRow.index)
+                        onTapped: Backend.activateRow(rowsBody.item_.id, panelRow.index)
                     }
 
                     RowLayout {
@@ -1907,7 +1910,7 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             textFormat: Text.PlainText
                             text: panelRow.modelData.icon
-                            color: theme.accent
+                            color: Theme.accent
                             font.pixelSize: 16
                         }
                         ColumnLayout {
@@ -1949,8 +1952,8 @@ ApplicationWindow {
         background: Rectangle {
             color: win.paint
             border.color: win.edge
-            border.width: Math.max(1, theme.shell.borderWidth)
-            radius: theme.radius
+            border.width: Math.max(1, Theme.shell.borderWidth)
+            radius: Theme.radius
         }
 
         ColumnLayout {
@@ -1983,7 +1986,7 @@ ApplicationWindow {
                     Label {
                         Layout.preferredWidth: 60
                         text: modelData.keys
-                        color: theme.accent
+                        color: Theme.accent
                         font.bold: true
                     }
                     Label { text: modelData.action }

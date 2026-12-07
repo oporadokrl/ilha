@@ -9,7 +9,7 @@
 #include <QLocalSocket>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
+#include <QQmlExtensionPlugin>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSocketNotifier>
@@ -20,12 +20,16 @@
 #include "notifications.h"
 #include "glass.h"
 #include "settings.h"
+#include "singletons.h"
 #include "store.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
 
 #include <csignal>
+
+// Main.qml's module, linked into the app.
+Q_IMPORT_QML_PLUGIN(IlhaPlugin)
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -219,16 +223,10 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
-    engine.rootContext()->setContextProperty("translator", &translator);
-    engine.rootContext()->setContextProperty("theme", &theme);
-    engine.rootContext()->setContextProperty("backend", &backend);
-    engine.rootContext()->setContextProperty("surface", &surface);
-    engine.rootContext()->setContextProperty("notifications", &notifications);
-    engine.rootContext()->setContextProperty("settings", &settings);
     Store store(backend.pluginDirectory());
-    engine.rootContext()->setContextProperty("store", &store);
+    Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store});
     engine.addImageProvider("ilha", notifications.createImageProvider());
-    engine.load(QUrl("qrc:/Main.qml"));
+    engine.loadFromModule("Ilha", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
     // Main.qml leaves the window hidden, since it becomes a layer surface

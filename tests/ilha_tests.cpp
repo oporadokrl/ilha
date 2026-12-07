@@ -12,7 +12,6 @@
 #include <QLocalSocket>
 #include <QSignalSpy>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -27,10 +26,15 @@
 #include "notifications.h"
 #include "glass.h"
 #include "settings.h"
+#include "singletons.h"
 #include "store.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
+
+#include <QQmlExtensionPlugin>
+// Main.qml's module, as the app links it.
+Q_IMPORT_QML_PLUGIN(IlhaPlugin)
 
 namespace {
 
@@ -78,6 +82,14 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
             return found;
     }
     return nullptr;
+}
+
+// How many of the window's items with this objectName are shown.
+int shown(QQuickItem *from, const QString &name) {
+    int count = 0;
+    for (auto *child : from->childItems())
+        count += (child->objectName() == name && child->isVisible()) + shown(child, name);
+    return count;
 }
 
 // A hyprctl that answers with response.json beside it and counts its calls.
@@ -1132,18 +1144,12 @@ private slots:
         Surface surface;
         Notifications notes(dir.path() + "/state");
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.rootContext()->setContextProperty("surface", &surface);
-        engine.rootContext()->setContextProperty("notifications", &notes);
         Settings settings(dir.path() + "/config");
         settings.setIconSplash(true);
-        engine.rootContext()->setContextProperty("settings", &settings);
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        engine.rootContext()->setContextProperty("store", &store);
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
         engine.addImageProvider("ilha", notes.createImageProvider());
-        engine.load(QUrl("qrc:/Main.qml"));
+        engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1200,18 +1206,12 @@ private slots:
         Surface surface;
         Notifications notes(dir.path() + "/state");
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.rootContext()->setContextProperty("surface", &surface);
-        engine.rootContext()->setContextProperty("notifications", &notes);
         Settings settings(dir.path() + "/config");
         settings.setHidden(true);
-        engine.rootContext()->setContextProperty("settings", &settings);
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        engine.rootContext()->setContextProperty("store", &store);
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
         engine.addImageProvider("ilha", notes.createImageProvider());
-        engine.load(QUrl("qrc:/Main.qml"));
+        engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1284,17 +1284,11 @@ private slots:
             for (const auto &error : errors)
                 warnings << error.toString();
         });
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.rootContext()->setContextProperty("surface", &surface);
-        engine.rootContext()->setContextProperty("notifications", &notes);
         Settings settings(dir.path() + "/config");
-        engine.rootContext()->setContextProperty("settings", &settings);
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        engine.rootContext()->setContextProperty("store", &store);
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
         engine.addImageProvider("ilha", notes.createImageProvider());
-        engine.load(QUrl("qrc:/Main.qml"));
+        engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1401,7 +1395,8 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
 
         // A tile with a panel opens it in place of the tiles; Escape steps back.
-        backend.push("clock", R"({"text": "12:00", "priority": 50, "panel": "month", "marks": ["2026-12-25"]})");
+        const QString today = QDate::currentDate().toString("yyyy-MM-dd");
+        backend.push("clock", QStringLiteral(R"({"text": "12:00", "priority": 50, "panel": "month", "marks": ["%1"]})").arg(today).toUtf8());
         QTest::keyClick(window, Qt::Key_Space);
         window->setProperty("selected", 0);
         QTest::keyClick(window, Qt::Key_Return);
@@ -1409,6 +1404,8 @@ private slots:
         QTRY_VERIFY(item(window->contentItem(), "month"));
         auto *monthName = item(window->contentItem(), "monthName");
         QVERIFY(monthName);
+        // The day marked has its dot, and only that day.
+        QTRY_COMPARE(shown(window->contentItem(), "monthMark"), 1);
         const QString thisMonth = monthName->property("text").toString();
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(window->property("monthOffset").toInt(), 1);

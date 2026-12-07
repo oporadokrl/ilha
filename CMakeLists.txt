@@ -24,13 +24,25 @@ target_link_libraries(ilha_core PUBLIC
   LayerShellQt::Interface)
 target_compile_options(ilha_core PUBLIC -Wall -Wextra)
 
+# The island's QML, as a module compiled when the app is built: qmlcachegen
+# turns Main.qml into bytecode, and what it can into C++, so nothing is
+# parsed or compiled when the island starts. Linked statically, the module
+# comes in as a plugin the app and the tests import.
+qt_policy(SET QTP0001 NEW)
+set_source_files_properties(src/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+qt_add_qml_module(ilha_core
+  URI Ilha
+  VERSION 1.0
+  OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Ilha
+  QML_FILES src/Main.qml)
+
 add_executable(ilha src/main.cpp src/resources.qrc)
-target_link_libraries(ilha PRIVATE ilha_core)
+target_link_libraries(ilha PRIVATE ilha_core ilha_coreplugin)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
 add_executable(ilha_tests tests/ilha_tests.cpp src/resources.qrc)
-target_link_libraries(ilha_tests PRIVATE ilha_core Qt6::Test)
+target_link_libraries(ilha_tests PRIVATE ilha_core ilha_coreplugin Qt6::Test)
 # The store's tests check the catalog against the plugins' files.
 target_compile_definitions(ilha_tests PRIVATE ILHA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME ilha_tests COMMAND ilha_tests)
