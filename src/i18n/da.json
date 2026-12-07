@@ -57,5 +57,12 @@
   "Icons only": "Kun ikoner",
   "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "En ændring af status, som opladeren eller lydstyrken, vises som et stort ikon, inde i en ring, når den har en måler.",
   "Accent border": "Farvet kant",
-  "The island's border in the theme's accent color.": "Øens kant i temaets accentfarve."
+  "The island's border in the theme's accent color.": "Øens kant i temaets accentfarve.",
+  "Animation time": "Animationstid",
+  "How long the island takes to grow, shrink and fade.": "Hvor længe øen er om at vokse, skrumpe og tone ud.",
+  "Off": "Fra",
+  "Fast": "Hurtig",
+  "Normal": "Normal",
+  "Slow": "Langsom",
+  "Slower": "Langsommere"
 }

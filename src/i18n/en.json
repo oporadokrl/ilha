@@ -57,5 +57,12 @@
   "Icons only": "Icons only",
   "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.",
   "Accent border": "Accent border",
-  "The island's border in the theme's accent color.": "The island's border in the theme's accent color."
+  "The island's border in the theme's accent color.": "The island's border in the theme's accent color.",
+  "Animation time": "Animation time",
+  "How long the island takes to grow, shrink and fade.": "How long the island takes to grow, shrink and fade.",
+  "Off": "Off",
+  "Fast": "Fast",
+  "Normal": "Normal",
+  "Slow": "Slow",
+  "Slower": "Slower"
 }

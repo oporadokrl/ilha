@@ -59,5 +59,12 @@
   "Icons only": "Só ícones",
   "A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.": "Uma mudança de status, como o carregador ou o volume, aparece como um ícone grande, dentro de um anel quando tem uma barra.",
   "Accent border": "Borda colorida",
-  "The island's border in the theme's accent color.": "A borda da ilha na cor de destaque do tema."
+  "The island's border in the theme's accent color.": "A borda da ilha na cor de destaque do tema.",
+  "Animation time": "Tempo de animação",
+  "How long the island takes to grow, shrink and fade.": "Quanto tempo a ilha leva para crescer, encolher e esmaecer.",
+  "Off": "Desligada",
+  "Fast": "Rápida",
+  "Normal": "Normal",
+  "Slow": "Lenta",
+  "Slower": "Mais lenta"
 }

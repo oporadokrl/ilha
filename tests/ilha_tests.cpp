@@ -421,7 +421,11 @@ private slots:
             QVERIFY(!settings.accentBorder());
             settings.setAccentBorder(true);
             settings.setEdgePressure(99999); // held to three seconds
+            QCOMPARE(settings.animationTime(), 100);
+            settings.setAnimationTime(150);
+            settings.setAnimationTime(-5); // none at all, no less
         }
+        QCOMPARE(Settings(dir.path()).animationTime(), 0);
         QVERIFY(Settings(dir.path()).hidden());
         QCOMPARE(Settings(dir.path()).edgePressure(), 3000);
         QVERIFY(Settings(dir.path()).iconSplash());
@@ -1342,6 +1346,15 @@ private slots:
         QTRY_COMPARE(textOf(backend, "echo"), QString("got click"));
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("expanded").toBool());
+
+        // With the animations off, it opens and closes at once.
+        QTRY_VERIFY(island->width() < 440);
+        settings.setAnimationTime(0);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(island->width(), 440.0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(island->width() < 440);
+        settings.setAnimationTime(100);
 
         // A notification opens the island as a banner, whole, to show what it
         // is; Escape ends it, and it stays in the list, before the plugins.

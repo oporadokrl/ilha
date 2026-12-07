@@ -25,6 +25,9 @@ class Settings : public QObject {
     Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
     // The island's border in the theme's accent color, open or closed.
     Q_PROPERTY(bool accentBorder READ accentBorder WRITE setAccentBorder NOTIFY changed)
+    // How long the island's animations take, in percent of their own time:
+    // 100 as they are, 200 twice as slow, 0 none at all.
+    Q_PROPERTY(int animationTime READ animationTime WRITE setAnimationTime NOTIFY changed)
 
 public:
     // An empty directory means ~/.config/ilha.
@@ -44,6 +47,8 @@ public:
     void setIconSplash(bool on);
     bool accentBorder() const { return m_accentBorder; }
     void setAccentBorder(bool on);
+    int animationTime() const { return m_animationTime; }
+    void setAnimationTime(int percent);
 
 signals:
     void changed();
@@ -60,4 +65,5 @@ private:
     int m_edgePressure = 0;
     bool m_iconSplash = false;
     bool m_accentBorder = false;
+    int m_animationTime = 100;
 };

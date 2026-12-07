@@ -31,6 +31,7 @@ void Settings::load() {
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), 0, 3000);
     m_iconSplash = object.value("iconSplash").toBool(false);
     m_accentBorder = object.value("accentBorder").toBool(false);
+    m_animationTime = std::clamp(object.value("animationTime").toInt(100), 0, 300);
     m_alertSeconds = std::clamp(object.value("alertSeconds").toInt(10), 1, 600);
 }
 
@@ -46,6 +47,7 @@ bool Settings::save() const {
     object["edgePressure"] = m_edgePressure;
     object["iconSplash"] = m_iconSplash;
     object["accentBorder"] = m_accentBorder;
+    object["animationTime"] = m_animationTime;
     object["alertSeconds"] = m_alertSeconds;
     QSaveFile file(m_path);
     file.setDirectWriteFallback(false);
@@ -115,6 +117,16 @@ void Settings::setAlertSeconds(int seconds) {
     if (seconds == m_alertSeconds)
         return;
     m_alertSeconds = seconds;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setAnimationTime(int percent) {
+    percent = std::clamp(percent, 0, 300);
+    if (percent == m_animationTime)
+        return;
+    m_animationTime = percent;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

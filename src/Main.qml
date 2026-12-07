@@ -31,7 +31,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible
     readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null || choosing
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
@@ -91,6 +91,9 @@ ApplicationWindow {
     // through over the blur Hyprland draws behind it, with light rims as a
     // pane of glass catches the light.
     readonly property bool glass: settings.glass
+    // How long every animation takes, from the settings: 1 as they are, 2
+    // twice as slow, 0 none at all.
+    readonly property real motion: settings.animationTime / 100
     readonly property color frost: "#ffffff"
     readonly property color paint: glass ? Qt.alpha(theme.shell.surface, theme.light ? 0.5 : 0.42) : theme.shell.surface
     readonly property color edge: glass ? Qt.alpha(frost, theme.light ? 0.8 : 0.24) : theme.shell.border
@@ -134,7 +137,7 @@ ApplicationWindow {
     }
     function closePanel() { panelId = ""; settingsOpen = false; storeOpen = false }
     function back() {
-        if (choosing) { alertTime.popup.close(); edgePressure.popup.close() }
+        if (choosing) { alertTime.popup.close(); edgePressure.popup.close(); animationTime.popup.close() }
         else if (splashing) backend.endSplash()
         else if (storeOpen) storeOpen = false // back to the settings
         else if (panelItem !== null || settingsOpen) closePanel()
@@ -343,8 +346,8 @@ ApplicationWindow {
             // Hidden, above the top of the screen, sliding down when wanted.
             y: win.tucked ? -height - 8 : 0
             opacity: win.tucked ? 0 : 1
-            Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Behavior on y { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 200 * win.motion } }
 
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
@@ -369,7 +372,7 @@ ApplicationWindow {
             property real corner: win.expanded ? Math.max(theme.radius, 16) : win.iconSplashing ? 40 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
-            Behavior on corner { NumberAnimation { duration: win.expanded ? 140 : 420; easing.type: Easing.OutCubic } }
+            Behavior on corner { NumberAnimation { duration: (win.expanded ? 140 : 420) * win.motion; easing.type: Easing.OutCubic } }
             radius: Math.min(height / 2, corner)
             // Drawn as the shell draws its notifications: their surface, and
             // once open their border, which follows Hyprland's active border.
@@ -381,8 +384,8 @@ ApplicationWindow {
             // In the accent color if the settings ask, always but for an alarm.
             border.color: alarmed ? theme.colors.red : settings.accentBorder ? theme.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
-            Behavior on border.color { ColorAnimation { duration: 200 } }
-            Behavior on color { ColorAnimation { duration: 200 } }
+            Behavior on border.color { ColorAnimation { duration: 200 * win.motion } }
+            Behavior on color { ColorAnimation { duration: 200 * win.motion } }
 
             // Glass catches the light along its top, fading down.
             Rectangle {
@@ -403,8 +406,17 @@ ApplicationWindow {
             readonly property bool growing: win.expanded || win.splashing
             readonly property real springStiffness: growing ? 4.5 : 2
             readonly property real springDamping: 0.3
-            Behavior on springWidth { SpringAnimation { spring: island.springStiffness; damping: island.springDamping; epsilon: 0.25 } }
-            Behavior on springHeight { SpringAnimation { spring: island.springStiffness; damping: island.springDamping; epsilon: 0.25 } }
+            // The animation time in the settings stretches the spring's own
+            // time: four times the mass and twice the damping take twice as
+            // long, with the same bounce. None at all, it jumps.
+            Behavior on springWidth {
+                enabled: win.motion > 0
+                SpringAnimation { spring: island.springStiffness; damping: island.springDamping * win.motion; mass: win.motion * win.motion; epsilon: 0.25 }
+            }
+            Behavior on springHeight {
+                enabled: win.motion > 0
+                SpringAnimation { spring: island.springStiffness; damping: island.springDamping * win.motion; mass: win.motion * win.motion; epsilon: 0.25 }
+            }
 
             HoverHandler { id: hover }
             TapHandler {
@@ -428,11 +440,11 @@ ApplicationWindow {
                 // to shrink, easing in as it settles back into a capsule.
                 Behavior on opacity {
                     SequentialAnimation {
-                        PauseAnimation { duration: island.growing ? 0 : 120 }
-                        NumberAnimation { duration: island.growing ? 140 : 280; easing.type: Easing.OutCubic }
+                        PauseAnimation { duration: (island.growing ? 0 : 120) * win.motion }
+                        NumberAnimation { duration: (island.growing ? 140 : 280) * win.motion; easing.type: Easing.OutCubic }
                     }
                 }
-                Behavior on scale { NumberAnimation { duration: island.growing ? 220 : 420; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: (island.growing ? 220 : 420) * win.motion; easing.type: Easing.OutCubic } }
 
                 Rectangle {
                     objectName: "noteDot"
@@ -512,8 +524,8 @@ ApplicationWindow {
                 opacity: win.splashing && !settings.iconSplash ? 1 : 0
                 scale: win.splashing && !settings.iconSplash ? 1 : 0.9
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
+                Behavior on opacity { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack } }
 
                 Label {
                     id: splashGlyph
@@ -524,8 +536,8 @@ ApplicationWindow {
                     // It arrives with a little bounce.
                     SequentialAnimation on scale {
                         running: win.splashing
-                        NumberAnimation { from: 0.4; to: 1.12; duration: 260; easing.type: Easing.OutCubic }
-                        NumberAnimation { to: 1; duration: 160; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: 0.4; to: 1.12; duration: 260 * win.motion; easing.type: Easing.OutCubic }
+                        NumberAnimation { to: 1; duration: 160 * win.motion; easing.type: Easing.InOutQuad }
                     }
                 }
                 ColumnLayout {
@@ -562,7 +574,7 @@ ApplicationWindow {
                             height: parent.height
                             radius: 3
                             color: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
-                            Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                            Behavior on width { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
                         }
                     }
                 }
@@ -579,11 +591,11 @@ ApplicationWindow {
                 opacity: win.iconSplashing ? 1 : 0
                 scale: win.iconSplashing ? 1 : 0.9
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
+                Behavior on opacity { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack } }
                 readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : theme.accent
                 property real progress: Math.max(0, Math.min(1, win.splash.progress ?? 0))
-                Behavior on progress { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                Behavior on progress { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
 
                 Shape {
                     objectName: "iconSplashRing"
@@ -619,8 +631,8 @@ ApplicationWindow {
                     // It arrives with a little bounce.
                     SequentialAnimation on scale {
                         running: win.iconSplashing
-                        NumberAnimation { from: 0.4; to: 1.12; duration: 260; easing.type: Easing.OutCubic }
-                        NumberAnimation { to: 1; duration: 160; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: 0.4; to: 1.12; duration: 260 * win.motion; easing.type: Easing.OutCubic }
+                        NumberAnimation { to: 1; duration: 160 * win.motion; easing.type: Easing.InOutQuad }
                     }
                 }
             }
@@ -644,11 +656,11 @@ ApplicationWindow {
                 // spill past the edge. Out: quickly, as it starts to shrink.
                 Behavior on opacity {
                     SequentialAnimation {
-                        PauseAnimation { duration: win.expanded ? 90 : 0 }
-                        NumberAnimation { duration: win.expanded ? 260 : 120; easing.type: win.expanded ? Easing.OutCubic : Easing.OutQuad }
+                        PauseAnimation { duration: (win.expanded ? 90 : 0) * win.motion }
+                        NumberAnimation { duration: (win.expanded ? 260 : 120) * win.motion; easing.type: win.expanded ? Easing.OutCubic : Easing.OutQuad }
                     }
                 }
-                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+                Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
                 contentHeight: content.implicitHeight
                 interactive: contentHeight > height
                 clip: true
@@ -1203,6 +1215,56 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Animation time")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("How long the island takes to grow, shrink and fade.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: animationTime
+                                objectName: "animationTime"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                readonly property var percents: [0, 50, 100, 150, 200]
+                                model: [qsTr("Off"), qsTr("Fast"), qsTr("Normal"), qsTr("Slow"), qsTr("Slower")]
+                                // A value set by hand in the file shows as the nearest choice.
+                                currentIndex: {
+                                    let best = 0
+                                    for (let i = 0; i < percents.length; ++i)
+                                        if (Math.abs(percents[i] - settings.animationTime) < Math.abs(percents[best] - settings.animationTime))
+                                            best = i
+                                    return best
+                                }
+                                onActivated: index => settings.animationTime = percents[index]
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: animationTime.popup
+                                    function onOpened() { animationTime.popup.forceActiveFocus() }
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
                             Layout.topMargin: 6
                             spacing: 12
                             ColumnLayout {
@@ -1527,7 +1589,7 @@ ApplicationWindow {
             readonly property bool open: data_.critical === true || win.banner !== null || noteHover.hovered
                 || (index_ === win.selected && win.byKeyboard)
             implicitHeight: noteLayout.implicitHeight + (open ? 16 : 8)
-            Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on implicitHeight { NumberAnimation { duration: 150 * win.motion; easing.type: Easing.OutCubic } }
             clip: true
             radius: Math.min(6, theme.radius)
             color: index_ === win.selected ? win.hoverFill : "transparent"
