@@ -142,6 +142,8 @@ done
 | `marks`, `rows` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), and rows to list under the month. |
 | `action` | A button at the foot of its panel. |
 | `controls` | Up to five buttons, `[{"icon", "text"}]`, the text as a tooltip: shows it as a wide card at the foot of the open island, with its text, detail and buttons, rather than as a tile. |
+| `image` | A picture of its own on its card, such as a song's cover: a local file (a path or `file://`), never under `/proc`, `/sys`, `/dev` or `/run`. |
+| `elapsed`, `duration`, `running` | Where it is in something that runs, and how long that is, in seconds: a bar on its card, with the time, that the island counts on while `running` is true. A click on the bar writes `seek S`. |
 | `switch`, `on` | Shows it as a small round button, lit while `on` is true, rather than as a tile. |
 | `close` | Clicking it closes the island first, for what happens on the screen under it (a screenshot, a recording). |
 
@@ -151,6 +153,7 @@ Clicks reach the plugin on its stdin:
 - Clicking a tile without a panel, or a panel's `action` button, writes `click`.
 - A panel row with `"click": true` writes `click N`, counting from 0.
 - A button of its `controls` writes `control N`, counting from 0.
+- A click on its card's time bar writes `seek S`, the second to go to.
 
 A bash plugin that reads clicks in a background loop has to pass stdin along by name (`exec 3<&0` … `done <&3 &`), because bash gives a background job `/dev/null` otherwise.
 
@@ -168,7 +171,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out; yellow while power saving is on | Turn power saving on or off |
 | `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted | Mute |
 | `brightness` | The screen's brightness, big across the island for a moment whenever it changes | |
-| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with buttons to go back, play or pause, and skip | Play or pause |
+| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with the song's cover, a bar to click to go anywhere in the song, and buttons to go back, play or pause, and skip | Play or pause |
 | `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |

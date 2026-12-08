@@ -1190,7 +1190,58 @@ while read -r line; do say "got $line"; done)");
         QTRY_COMPARE(textOf(island.backend, "player"), QString("got click"));
     }
 
-    void iconsOnlyShowAChangeAsABigIconInARing() {
+    void thePlayerCardShowsItsCoverAndTimeAndSeeks() {
+        Island island;
+        QVERIFY(island.open());
+        // A cover: a local picture; a path under /proc is no picture.
+        QImage picture(8, 8, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(island.dir.path() + "/cover.png"));
+        const QString heard = island.dir.path() + "/heard";
+        plugin(island.plugins(), "player", (R"(echo '{"text": "Song", "image": ")" + island.dir.path() + R"(/cover.png", "duration": 200, "elapsed": 50, "running": false, "controls": [{"icon": "a"}, {"icon": "b"}, {"icon": "c"}]}'
+while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
+        QTRY_COMPARE(textOf(island.backend, "player"), QString("Song"));
+        island.backend.push("bad", R"({"text": "x", "image": "/proc/self/environ"})");
+        for (const QVariant &entry : island.backend.items())
+            if (entry.toMap().value("id") == "bad")
+                QVERIFY(entry.toMap().value("image").toString().isEmpty());
+        island.backend.push("bad", "");
+
+        QTest::keyClick(island.window, Qt::Key_Space);
+        QTRY_VERIFY(island.find("player") && island.find("player")->isVisible());
+        auto *cover = island.find("cover");
+        auto *bar = island.find("timeBar");
+        auto *time = island.find("timeText");
+        QVERIFY(cover && bar && time);
+        QTRY_VERIFY(cover->isVisible());
+        QCOMPARE(time->property("text").toString(), QString("0:50 / 3:20"));
+
+        // A click three quarters along the bar goes there, and only there.
+        QTRY_VERIFY(bar->width() > 40);
+        const QPointF along = bar->mapToScene(QPointF(bar->width() * 0.75, bar->height() / 2));
+        QTest::mouseClick(island.window, Qt::LeftButton, {}, along.toPoint());
+        QTRY_VERIFY(lines(heard) >= 1);
+        QTest::qWait(300);
+        QFile file(heard);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray said = file.readAll();
+        QVERIFY2(said.startsWith("seek 15"), said.constData());
+        QCOMPARE(said.count('\n'), 1);
+        file.close();
+
+        // A button too is its own click, not the card's as well.
+        auto *button = island.find("control");
+        QVERIFY(button);
+        QTest::mouseClick(island.window, Qt::LeftButton, {},
+                          button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        QTRY_VERIFY(lines(heard) >= 2);
+        QTest::qWait(300);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray both = file.readAll();
+        QVERIFY2(both.endsWith("control 0\n") && both.count('\n') == 2, both.constData());
+    }
+
+        void iconsOnlyShowAChangeAsABigIconInARing() {
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);

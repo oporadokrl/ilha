@@ -110,6 +110,10 @@ QString glyphHint(const QVariant &value) {
 
 } // namespace
 
+QString Notifications::safeLocalImage(const QString &text) {
+    return localImage(text);
+}
+
 QImage NotificationImages::requestImage(const QString &id, QSize *size, const QSize &requestedSize) {
     QImage image;
     if (id.startsWith("data/")) {

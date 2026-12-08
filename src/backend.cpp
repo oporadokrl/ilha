@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "notifications.h"
 
 #include <QRegularExpression>
 
@@ -285,6 +286,7 @@ void Backend::apply(Plugin &plugin, const QByteArray &line) {
         state["text"] = QString::fromUtf8(trimmed);
     }
     plugin.state = state;
+    plugin.stated = QDateTime::currentMSecsSinceEpoch();
     plugin.error.clear();
 
     delete plugin.timeout;
@@ -437,6 +439,15 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["fresh"] = plugin.flash != nullptr || plugin.timeout != nullptr;
     item["panel"] = panelOf(plugin.state);
     item["controls"] = controlsOf(plugin.state.value("controls"));
+    // A picture of its own, a song's cover: a local file only.
+    item["image"] = Notifications::safeLocalImage(plugin.state.value("image").toString());
+    // Where it is in something that runs (a song), and how long that is: the
+    // island counts on from "elapsed" while "running", from when it arrived.
+    const double duration = plugin.state.value("duration").toDouble();
+    item["duration"] = duration > 0 && duration < 1e7 ? duration : 0.0;
+    item["elapsed"] = std::clamp(plugin.state.value("elapsed").toDouble(), 0.0, 1e7);
+    item["running"] = plugin.state.value("running").toBool();
+    item["stated"] = double(plugin.stated);
     // The button at the foot of its panel that clicks the plugin itself.
     item["action"] = plugin.state.value("action").toString().left(40);
     const QVariant progress = plugin.state.value("progress");
@@ -527,6 +538,13 @@ void Backend::control(const QString &id, int index) {
         return;
     // "control 1": the second button of its card.
     it->process->write("control " + QByteArray::number(index) + "\n");
+}
+
+void Backend::seek(const QString &id, int seconds) {
+    auto it = m_plugins.find(id);
+    if (seconds < 0 || it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    it->process->write("seek " + QByteArray::number(seconds) + "\n");
 }
 
 void Backend::reload() {

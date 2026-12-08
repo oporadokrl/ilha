@@ -209,6 +209,27 @@ ApplicationWindow {
             Backend.activate(featured.id)
     }
     // The chosen player's first button (0) or last (1).
+    // The clock the players' time bars count on from, ticking while one is
+    // shown and running.
+    property real now: Date.now()
+    Timer {
+        interval: 1000
+        repeat: true
+        running: win.expanded && win.overview && win.players.some(player => player.running && player.duration > 0)
+        onTriggered: win.now = Date.now()
+        onRunningChanged: win.now = Date.now()
+    }
+    function position(item: var): real {
+        const counted = item.running ? Math.max(0, (now - item.stated) / 1000) : 0
+        return Math.min(item.duration, item.elapsed + counted)
+    }
+    // 75 seconds: "1:15"; an hour or more: "1:02:05".
+    function clock(seconds: real): string {
+        const whole = Math.floor(Math.max(0, seconds))
+        const h = Math.floor(whole / 3600), m = Math.floor(whole / 60) % 60, s = whole % 60
+        const two = n => (n < 10 ? "0" : "") + n
+        return h > 0 ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s)
+    }
     function pressEnd(last: int): void {
         const player = chosenPlayer
         if (player !== null)
@@ -848,7 +869,8 @@ ApplicationWindow {
                             objectName: "player"
                             Layout.fillWidth: true
                             Layout.topMargin: 4
-                            Layout.preferredHeight: 64
+                            readonly property bool timed: modelData.duration > 0
+                            Layout.preferredHeight: timed ? 80 : 64
                             radius: Math.min(6, Theme.radius)
                             color: player.chosen ? win.hoverFill : win.controlFill
                             border.width: player.chosen ? Theme.shell.hoverBorderWidth : Theme.shell.controlBorderWidth
@@ -869,11 +891,28 @@ ApplicationWindow {
                                 anchors.leftMargin: 14
                                 anchors.rightMargin: 8
                                 spacing: 12
-                                Label {
-                                    textFormat: Text.PlainText
-                                    text: win.glyph(player.modelData) || "•"
-                                    color: win.tint(player.modelData)
-                                    font.pixelSize: 24
+                                // Its cover, or else its icon.
+                                Item {
+                                    Layout.preferredWidth: cover.status === Image.Ready ? 52 : 28
+                                    Layout.preferredHeight: 52
+                                    Image {
+                                        id: cover
+                                        objectName: "cover"
+                                        anchors.fill: parent
+                                        visible: status === Image.Ready
+                                        source: player.modelData.image
+                                        sourceSize: Qt.size(104, 104)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                    Label {
+                                        anchors.centerIn: parent
+                                        visible: !cover.visible
+                                        textFormat: Text.PlainText
+                                        text: win.glyph(player.modelData) || "•"
+                                        color: win.tint(player.modelData)
+                                        font.pixelSize: 24
+                                    }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -894,6 +933,54 @@ ApplicationWindow {
                                         text: player.modelData.detail
                                         font.pixelSize: 11
                                         opacity: 0.7
+                                    }
+                                    // Where it is in the song: a bar to click
+                                    // to go there, and the time, of the time.
+                                    RowLayout {
+                                        visible: player.timed
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 4
+                                        spacing: 8
+                                        Item {
+                                            id: timeBar
+                                            objectName: "timeBar"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 12
+                                            readonly property real at: player.timed
+                                                ? win.position(player.modelData) / player.modelData.duration : 0
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width
+                                                height: 4
+                                                radius: 2
+                                                color: Qt.alpha(Theme.foreground, 0.15)
+                                                Rectangle {
+                                                    x: win.rightToLeft ? parent.width - width : 0
+                                                    width: parent.width * Math.max(0, Math.min(1, timeBar.at))
+                                                    height: parent.height
+                                                    radius: 2
+                                                    color: win.tint(player.modelData)
+                                                }
+                                            }
+                                            TapHandler {
+                                                // The tap is the bar's alone, not the card's play or pause.
+                                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                                onTapped: point => {
+                                                    const x = win.rightToLeft ? timeBar.width - point.position.x : point.position.x
+                                                    Backend.seek(player.modelData.id,
+                                                                 Math.round(player.modelData.duration * Math.max(0, Math.min(1, x / timeBar.width))))
+                                                }
+                                            }
+                                        }
+                                        Label {
+                                            objectName: "timeText"
+                                            textFormat: Text.PlainText
+                                            text: win.clock(win.position(player.modelData)) + " / " + win.clock(player.modelData.duration)
+                                            font.pixelSize: 10
+                                            font.features: { "tnum": 1 }
+                                            opacity: 0.7
+                                        }
                                     }
                                 }
                                 Repeater {

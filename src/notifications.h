@@ -53,6 +53,9 @@ class Notifications : public QObject {
     Q_PROPERTY(bool serving READ serving NOTIFY servingChanged)
 
 public:
+    // A local picture as a file:// URL, or "" for anything else: no query,
+    // no "..", and nothing under /proc, /sys, /dev or /run.
+    static QString safeLocalImage(const QString &text);
     // stateDir keeps Do Not Disturb across restarts; empty means
     // ~/.local/state/ilha.
     explicit Notifications(const QString &stateDir = {}, QObject *parent = nullptr);

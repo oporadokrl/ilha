@@ -3,7 +3,8 @@
 # with mpv-mpris, VLC, ...): in front for a moment when the track changes,
 # at the back of the list while paused. Open, it is a wide card at the foot
 # of the island, with buttons to go back, play or pause, and skip; a click on
-# the card itself plays or pauses.
+# the card itself plays or pauses. The card shows the song's cover, and a
+# bar of where it is in the song, to click to go there.
 # Waits on the players' D-Bus signals through `dbus-monitor`; it never polls.
 for tool in dbus-monitor busctl jq; do
   command -v "$tool" >/dev/null || { echo "music: $tool isn't installed" >&2; exit 1; }
@@ -40,6 +41,15 @@ choose() {
 # unless it is handed stdin by name.
 exec 3<&0
 while read -r line; do
+  if [[ $line =~ ^seek\ ([0-9]{1,7})$ ]]; then
+    player=$(choose)
+    [[ -z $player ]] && continue
+    track=$(busctl --user --json=short get-property "$player" $path $player_interface Metadata 2>/dev/null |
+      jq -r '.data["mpris:trackid"].data // ""')
+    [[ -n $track ]] && busctl --user call "$player" $path $player_interface SetPosition ox "$track" \
+      "$((BASH_REMATCH[1] * 1000000))" 2>/dev/null
+    continue
+  fi
   case $line in
     click | "control 1") method=PlayPause ;;
     "control 0") method=Previous ;;
@@ -50,9 +60,28 @@ while read -r line; do
   [[ -n $player ]] && busctl --user call "$player" $path $player_interface $method 2>/dev/null
 done <&3 &
 
+# A song's cover as a local file: a file:// one as it is, a web one fetched
+# once into the cache.
+art_cache=${XDG_CACHE_HOME:-$HOME/.cache}/ilha/art
+cover() {
+  local url=$1 file
+  case $url in
+    file://*) printf '%s' "$url" ;;
+    https://*)
+      file=$art_cache/$(printf '%s' "$url" | sha1sum | cut -c1-40)
+      if [[ ! -s $file ]] && command -v curl >/dev/null; then
+        mkdir -p "$art_cache"
+        curl -sfL --proto =https --max-time 4 --max-filesize 5000000 -o "$file.part" "$url" && mv "$file.part" "$file"
+        rm -f "$file.part"
+      fi
+      [[ -s $file ]] && printf '%s' "$file"
+      ;;
+  esac
+}
+
 last="" last_track=""
 report() {
-  local player state metadata identity track line
+  local player state metadata identity track line image position
   player=$(choose)
   if [[ -z $player ]]; then
     line=""
@@ -61,8 +90,11 @@ report() {
     metadata=$(busctl --user --json=short get-property "$player" $path $player_interface Metadata 2>/dev/null)
     identity=$(busctl --user --json=short get-property "$player" $path org.mpris.MediaPlayer2 Identity 2>/dev/null | jq -r '.data // ""')
     track=$(jq -r '.data["xesam:title"].data // ""' <<<"$metadata")
+    image=$(cover "$(jq -r '.data["mpris:artUrl"].data // ""' <<<"$metadata")")
+    # Microseconds; a player that doesn't say has none.
+    position=$(busctl --user --json=short get-property "$player" $path $player_interface Position 2>/dev/null | jq -r '.data // 0')
     # jq builds the line, so a title with quotes in it stays valid JSON.
-    line=$(jq -c --arg state "$state" --arg identity "$identity" \
+    line=$(jq -c --arg state "$state" --arg identity "$identity" --arg image "$image" --argjson position "${position:-0}" \
       --arg back "$(t Previous Anterior)" --arg play "$(t Play Tocar)" --arg pause "$(t Pause Pausar)" --arg skip "$(t Next Próxima)" '
       .data as $m
       | ($m["xesam:title"].data // ($m["xesam:url"].data // "" | sub(".*/"; "") | @text)) as $title
@@ -73,6 +105,10 @@ report() {
           text: (if $title == "" then $identity else $title end),
           detail: ([$artist, $album] | map(select(. != "")) | join(" · ") | if . == "" then $identity else . end),
           priority: (if $state == "Playing" then 3 else -20 end),
+          image: $image,
+          duration: (($m["mpris:length"].data // 0) / 1000000),
+          elapsed: ($position / 1000000 | . * 10 | floor / 10),
+          running: ($state == "Playing"),
           controls: [
             {icon: "\udb81\udcae", text: $back},
             (if $state == "Playing" then {icon: "\udb80\udfe4", text: $pause} else {icon: "\udb81\udc0a", text: $play} end),
@@ -95,7 +131,8 @@ report() {
 report
 dbus-monitor --session \
   "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='$path'" \
-  "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'" |
+  "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'" \
+  "type='signal',interface='$player_interface',member='Seeked',path='$path'" |
   while read -r event; do
     [[ $event == signal* ]] && report
   done

@@ -50,6 +50,8 @@ public:
     Q_INVOKABLE void activateRow(const QString &id, int row);
     // A button of its card of controls.
     Q_INVOKABLE void control(const QString &id, int index);
+    // A click on its card's time bar: "seek S", in whole seconds.
+    Q_INVOKABLE void seek(const QString &id, int seconds);
     // Restarts every plugin, as after editing one.
     Q_INVOKABLE void reload();
     Q_INVOKABLE void openPluginDirectory() const;
@@ -86,6 +88,7 @@ private:
         QTimer *timeout = nullptr;
         QTimer *flash = nullptr;
         qint64 order = 0; // when it last asked to be seen, for ties
+        qint64 stated = 0; // when its last status arrived, in ms since the epoch
     };
 
     void scan();
