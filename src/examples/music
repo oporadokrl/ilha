@@ -4,7 +4,8 @@
 # at the back of the list while paused. Open, it is a wide card at the foot
 # of the island, with buttons to go back, play or pause, and skip; a click on
 # the card itself plays or pauses. The card shows the song's cover, and a
-# bar of where it is in the song, to click to go there.
+# bar of where it is in the song, to click to go there. While a song plays,
+# the wheel over the closed island goes to the next one, or back.
 # Waits on the players' D-Bus signals through `dbus-monitor`; it never polls.
 for tool in dbus-monitor busctl jq; do
   command -v "$tool" >/dev/null || { echo "music: $tool isn't installed" >&2; exit 1; }
@@ -50,7 +51,15 @@ while read -r line; do
       "$((BASH_REMATCH[1] * 1000000))" 2>/dev/null
     continue
   fi
+  # A quick turn of the wheel skips one song, not five.
+  if [[ $line == scroll* ]]; then
+    now=$(date +%s%N)
+    (( now - ${skipped:-0} < 800000000 )) && continue
+    skipped=$now
+  fi
   case $line in
+    "scroll up") method=Next ;;
+    "scroll down") method=Previous ;;
     click | "control 1") method=PlayPause ;;
     "control 0") method=Previous ;;
     "control 2") method=Next ;;
@@ -109,6 +118,7 @@ report() {
           duration: (($m["mpris:length"].data // 0) / 1000000),
           elapsed: ($position / 1000000 | . * 10 | floor / 10),
           running: ($state == "Playing"),
+          scroll: ($state == "Playing"),
           controls: [
             {icon: "\udb81\udcae", text: $back},
             (if $state == "Playing" then {icon: "\udb80\udfe4", text: $pause} else {icon: "\udb81\udc0a", text: $play} end),

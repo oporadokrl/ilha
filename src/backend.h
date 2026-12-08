@@ -52,6 +52,10 @@ public:
     Q_INVOKABLE void control(const QString &id, int index);
     // A click on its card's time bar: "seek S", in whole seconds.
     Q_INVOKABLE void seek(const QString &id, int seconds);
+    // The wheel over the closed island, one notch: "scroll up" or "scroll
+    // down" to the plugin that asked for it ("scroll": true, shown or not)
+    // with the highest priority. False when none asked.
+    Q_INVOKABLE bool scroll(int notches);
     // Restarts every plugin, as after editing one.
     Q_INVOKABLE void reload();
     Q_INVOKABLE void openPluginDirectory() const;

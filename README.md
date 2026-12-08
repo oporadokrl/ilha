@@ -144,6 +144,7 @@ done
 | `controls` | Up to five buttons, `[{"icon", "text"}]`, the text as a tooltip: shows it as a wide card at the foot of the open island, with its text, detail and buttons, rather than as a tile. |
 | `image` | A picture of its own on its card, such as a song's cover: a local file (a path or `file://`), never under `/proc`, `/sys`, `/dev` or `/run`. |
 | `elapsed`, `duration`, `running` | Where it is in something that runs, and how long that is, in seconds: a bar on its card, with the time, that the island counts on while `running` is true. A click on the bar writes `seek S`. |
+| `scroll` | Asks for the wheel over the closed island, even while hidden: each notch writes `scroll up` or `scroll down` to the plugin with the highest priority that asks. |
 | `switch`, `on` | Shows it as a small round button, lit while `on` is true, rather than as a tile. |
 | `close` | Clicking it closes the island first, for what happens on the screen under it (a screenshot, a recording). |
 
@@ -169,9 +170,9 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `calendar` | An event about to start (counting down from 15 minutes) or on now; its reminders, as notifications | Join the meeting |
 | `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out; yellow while power saving is on | Turn power saving on or off |
-| `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted | Mute |
+| `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted. The wheel over the closed island turns it up or down | Mute |
 | `brightness` | The screen's brightness, big across the island for a moment whenever it changes | |
-| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with the song's cover, a bar to click to go anywhere in the song, and buttons to go back, play or pause, and skip | Play or pause |
+| `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with the song's cover, a bar to click to go anywhere in the song, and buttons to go back, play or pause, and skip. While a song plays, the wheel over the closed island skips to the next or goes back | Play or pause |
 | `agents` | The coding-agent usage limit nearest its end; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |

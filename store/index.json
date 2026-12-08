@@ -73,8 +73,8 @@
         "en": "The volume for two seconds whenever it changes; click to mute.",
         "pt-BR": "O volume por dois segundos sempre que muda; clique para silenciar."
       },
-      "sha256": "7b2fa84ee3c62c55c56d3ed5be75475d22724de070ee181c0819aac7c9d8eac2",
-      "size": 2297
+      "sha256": "1229b7dd63ab7f0de2f71a9e6eaf3f4b166088000b4d8cb14851b95c977a855e",
+      "size": 2629
     },
     {
       "id": "brightness",
@@ -103,8 +103,8 @@
         "en": "What any media player is playing, with buttons to go back, play or pause, and skip.",
         "pt-BR": "O que qualquer player está tocando, com botões para voltar, tocar ou pausar, e pular."
       },
-      "sha256": "53d30471bed8c807563db8ce840db667aa8c1a49eb1861ac3b91ca5b165251d5",
-      "size": 5914
+      "sha256": "b443cc8437bc301a1be27a47f22b7ed1df4558701664f39310ccecb3bcb7e21c",
+      "size": 6299
     },
     {
       "id": "agents",

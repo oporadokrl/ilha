@@ -1,6 +1,7 @@
 #!/bin/bash
 # The volume, big across the island for a moment and in its tile for two
-# seconds, whenever it changes. Click it to mute.
+# seconds, whenever it changes. Click it to mute; the wheel over the closed
+# island turns it up or down.
 # Waits on PipeWire's events through `pactl subscribe`; it never polls.
 command -v wpctl >/dev/null || { echo "volume: wpctl isn't installed" >&2; exit 1; }
 command -v pactl >/dev/null || { echo "volume: pactl isn't installed" >&2; exit 1; }
@@ -15,8 +16,15 @@ current() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
 # unless it is handed stdin by name.
 exec 3<&0
 while read -r line; do
-  [[ $line == click ]] && wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+  case $line in
+    click) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+    "scroll up") wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+    "scroll down") wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+  esac
 done <&3 &
+
+# Hidden but there: the wheel reaches it even with nothing on the island.
+echo '{"scroll": true}'
 
 last=$(current)
 pactl subscribe | while read -r event; do
@@ -44,9 +52,9 @@ pactl subscribe | while read -r event; do
   # takes it away, splash and all.
   jq -nc --arg text "$level%" --argjson progress "$progress" --arg color "$color" \
     --arg big "$big" --arg detail "$detail" \
-    '{icon: "\uf028", text: $text, progress: $progress, color: $color,
+    '{icon: "\uf028", text: $text, progress: $progress, color: $color, scroll: true,
       splash: {icon: $big, detail: $detail, color: $color, seconds: 3}}'
   [[ -n ${hide:-} ]] && kill "$hide" 2>/dev/null
-  { sleep 1.5; echo; } &
+  { sleep 1.5; echo '{"scroll": true}'; } &
   hide=$!
 done

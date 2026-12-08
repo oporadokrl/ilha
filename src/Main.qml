@@ -459,6 +459,21 @@ ApplicationWindow {
             }
 
             HoverHandler { id: hover }
+            // The wheel, closed: the volume, or the next song while one plays,
+            // as the plugins that ask for it decide. A notch is 120.
+            WheelHandler {
+                enabled: !win.expanded && !win.tucked
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                property real turned: 0
+                onWheel: event => {
+                    turned += event.angleDelta.y
+                    const notches = Math.trunc(turned / 120)
+                    if (notches !== 0) {
+                        turned -= notches * 120
+                        Backend.scroll(notches)
+                    }
+                }
+            }
             TapHandler {
                 enabled: !win.expanded
                 onTapped: win.expand()

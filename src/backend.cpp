@@ -547,6 +547,24 @@ void Backend::seek(const QString &id, int seconds) {
     it->process->write("seek " + QByteArray::number(seconds) + "\n");
 }
 
+bool Backend::scroll(int notches) {
+    Plugin *target = nullptr;
+    for (Plugin &plugin : m_plugins) {
+        if (!plugin.state.value("scroll").toBool() || !plugin.process || plugin.process->state() != QProcess::Running)
+            continue;
+        const int priority = plugin.state.value("priority").toInt();
+        if (!target || priority > target->state.value("priority").toInt()
+            || (priority == target->state.value("priority").toInt() && plugin.id < target->id))
+            target = &plugin;
+    }
+    if (!target || notches == 0)
+        return target != nullptr;
+    const QByteArray line = notches > 0 ? "scroll up\n" : "scroll down\n";
+    for (int i = 0; i < std::min(std::abs(notches), 10); ++i)
+        target->process->write(line);
+    return true;
+}
+
 void Backend::reload() {
     for (Plugin &plugin : m_plugins) {
         if (plugin.path.isEmpty())

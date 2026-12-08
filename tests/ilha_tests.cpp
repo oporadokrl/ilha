@@ -1241,6 +1241,39 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QVERIFY2(both.endsWith("control 0\n") && both.count('\n') == 2, both.constData());
     }
 
+        void theWheelGoesToThePluginThatAsks() {
+        Island island;
+        QVERIFY(island.open());
+        const QString heard = island.dir.path() + "/heard";
+        // The volume: hidden, but asking for the wheel.
+        plugin(island.plugins(), "volume", (R"(echo '{"scroll": true}'; while read -r line; do echo "volume $line" >> ')" + heard + "'; done").toUtf8());
+        // A song playing asks too, above it.
+        plugin(island.plugins(), "music", (R"(echo '{"text": "Song", "priority": 3, "scroll": true}'; while read -r line; do echo "music $line" >> ')" + heard + "'; done").toUtf8());
+        QTRY_COMPARE(textOf(island.backend, "music"), QString("Song"));
+        QTRY_VERIFY(island.backend.scroll(0));
+        QVERIFY(!ids(island.backend).contains("volume"));
+
+        // Two notches up over the closed island, one at a time.
+        auto *capsule = island.find("island");
+        QVERIFY(capsule);
+        const QPointF middle = capsule->mapToScene(QPointF(capsule->width() / 2, capsule->height() / 2));
+        auto turn = [&](int delta) {
+            QWheelEvent wheel(middle, island.window->mapToGlobal(middle), QPoint(), QPoint(0, delta),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(island.window, &wheel);
+        };
+        turn(60);
+        turn(60); // half and half: one notch
+        QTRY_COMPARE(lines(heard), 1);
+        // Paused, the song no longer asks: the volume has it.
+        island.backend.push("music", R"({"text": "Song", "priority": -20})");
+        turn(-120);
+        QTRY_COMPARE(lines(heard), 2);
+        QFile file(heard);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("music scroll up\nvolume scroll down\n"));
+    }
+
         void iconsOnlyShowAChangeAsABigIconInARing() {
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
