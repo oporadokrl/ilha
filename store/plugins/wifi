@@ -1,0 +1,66 @@
+#!/bin/bash
+# Wi-Fi, as a switch: lit while the radio is on, with the network it is on.
+# Click it to turn the radio on or off, through Omarchy. Turning it on or off
+# takes the whole island a moment, big, as the charger going in does.
+# Waits on NetworkManager's own signals on the system bus; it never polls.
+command -v nmcli >/dev/null || exit 0 # No NetworkManager: nothing to switch.
+command -v dbus-monitor >/dev/null || { echo "wifi: dbus-monitor isn't installed" >&2; exit 1; }
+command -v jq >/dev/null || { echo "wifi: jq isn't installed" >&2; exit 1; }
+nmcli -t -f TYPE dev 2>/dev/null | grep -qx wifi || exit 0 # No Wi-Fi card.
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+toggle() {
+  if command -v omarchy-network-wifi >/dev/null; then
+    omarchy-network-wifi toggle >/dev/null 2>&1
+  elif [[ $(nmcli radio wifi) == enabled ]]; then
+    nmcli radio wifi off
+  else
+    nmcli radio wifi on
+  fi
+}
+
+exec 3<&0
+while read -r line; do
+  [[ $line == click ]] && toggle
+done <&3 &
+
+last="" laston=""
+report() {
+  local line on ssid detail
+  if [[ $(nmcli radio wifi 2>/dev/null) == enabled ]]; then
+    on=true
+    ssid=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1 == "yes" { sub(/^yes:/, ""); print; exit }')
+    detail="${ssid:-$(t "On" "Ligado")} · $(t "click to turn off" "clique para desligar")"
+    line=$(jq -nc --arg icon $'\U000F05A9' --arg text Wi-Fi --arg detail "$detail" \
+      '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
+  else
+    on=false
+    line=$(jq -nc --arg icon $'\U000F05AA' --arg text Wi-Fi \
+      --arg detail "$(t "Off · click to turn on" "Desligado · clique para ligar")" \
+      '{icon: $icon, switch: true, on: false, text: $text, detail: $detail}')
+  fi
+  [[ $line == "$last" ]] && return
+  last=$line
+  # Switched on or off (not at start): the whole island, as a moment.
+  if [[ -n $laston && $on != "$laston" ]]; then
+    if [[ $on == true ]]; then
+      jq -c --arg detail "$(t "Wi-Fi on" "Wi-Fi ligado")" \
+        '.splash = {icon: .icon, detail: $detail, color: "blue", seconds: 2}' <<<"$line"
+    else
+      jq -c --arg detail "$(t "Wi-Fi off" "Wi-Fi desligado")" \
+        '.splash = {icon: .icon, detail: $detail, color: "yellow", seconds: 2}' <<<"$line"
+    fi
+  else
+    echo "$line"
+  fi
+  laston=$on
+}
+
+report
+dbus-monitor --system "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/freedesktop/NetworkManager'" 2>/dev/null |
+  while read -r _; do
+    while read -r -t 0.3 _; do :; done
+    report
+  done

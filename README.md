@@ -177,7 +177,8 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `screenshot` (store) | A button for a screenshot | Close the island and pick what to capture |
 | `night-light` (store) | A switch for the night light | Turn it on or off |
 | `microphone` (store) | A switch for the microphone, red while muted | Mute or unmute |
-| `bluetooth` (store) | A switch for Bluetooth, when there is an adapter | Turn it on or off |
+| `bluetooth` (store) | A switch for Bluetooth, when there is an adapter; big for a moment when it is turned on or off | Turn it on or off |
+| `wifi` (store) | A switch for the Wi-Fi radio, with the network it is on; big for a moment when it is turned on or off | Turn it on or off |
 | `system` (store) | How busy the processor is, and the memory in use | Memory, swap, load and uptime, and open btop |
 
 ## What it costs

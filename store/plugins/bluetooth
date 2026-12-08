@@ -1,6 +1,7 @@
 #!/bin/bash
 # Bluetooth, as a switch: lit while it is on. Click it to turn it on or off,
-# through Omarchy, which remembers it across restarts.
+# through Omarchy, which remembers it across restarts. Turning it on or off
+# takes the whole island a moment, big, as the charger going in does.
 # Waits on BlueZ's own signals on the system bus; it never polls.
 command -v omarchy-bluetooth-power >/dev/null || exit 0 # Not Omarchy: nothing to switch.
 command -v bluetoothctl >/dev/null || exit 0 # No Bluetooth.
@@ -15,27 +16,45 @@ while read -r line; do
   [[ $line == click ]] && omarchy-bluetooth-power toggle >/dev/null 2>&1
 done <&3 &
 
-last=""
+last="" laston=""
 report() {
-  local line
-  if ! bluetoothctl list 2>/dev/null | grep -q '^Controller'; then
+  local line on=""
+  # Turned off, the adapter is blocked and BlueZ no longer lists it: rfkill
+  # still does.
+  if ! bluetoothctl list 2>/dev/null | grep -q '^Controller' &&
+    ! rfkill list bluetooth 2>/dev/null | grep -q .; then
     line="" # no adapter: nothing to show
   elif omarchy-bluetooth-power is-on >/dev/null 2>&1; then
+    on=true
     line=$(jq -nc --arg icon $'\U000F00AF' --arg text Bluetooth \
       --arg detail "$(t "On · click to turn off" "Ligado · clique para desligar")" \
       '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
   else
+    on=false
     line=$(jq -nc --arg icon $'\U000F00B2' --arg text Bluetooth \
       --arg detail "$(t "Off · click to turn on" "Desligado · clique para ligar")" \
       '{icon: $icon, switch: true, on: false, text: $text, detail: $detail}')
   fi
   [[ $line == "$last" ]] && return
   last=$line
-  echo "$line"
+  # Switched on or off (not at start): the whole island, as a moment.
+  if [[ -n $laston && -n $on && $on != "$laston" ]]; then
+    if [[ $on == true ]]; then
+      jq -c --arg detail "$(t "Bluetooth on" "Bluetooth ligado")" \
+        '.splash = {icon: .icon, detail: $detail, color: "blue", seconds: 2}' <<<"$line"
+    else
+      jq -c --arg detail "$(t "Bluetooth off" "Bluetooth desligado")" \
+        '.splash = {icon: .icon, detail: $detail, color: "yellow", seconds: 2}' <<<"$line"
+    fi
+  else
+    echo "$line"
+  fi
+  laston=$on
 }
 
 report
-dbus-monitor --system "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.bluez.Adapter1'" 2>/dev/null |
+dbus-monitor --system "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.bluez.Adapter1'" \
+  "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'" 2>/dev/null |
   while read -r _; do
     while read -r -t 0.3 _; do :; done
     report

@@ -265,11 +265,26 @@
         "pt-BR": "Bluetooth"
       },
       "description": {
-        "en": "A button to turn Bluetooth on or off.",
-        "pt-BR": "Um botão para ligar ou desligar o Bluetooth."
+        "en": "A button to turn Bluetooth on or off, big for a moment when it changes.",
+        "pt-BR": "Um botão para ligar ou desligar o Bluetooth, grande por um momento quando muda."
       },
-      "sha256": "280ea5c01b139cf0afe0cba3230c90f66fc73d5ffca2c158a274680a2d135b45",
-      "size": 1791
+      "sha256": "73b8b06e81608bd70d03cd724beaf3b836df95f7c7e68c6cf58970cce7ba0174",
+      "size": 2678
+    },
+    {
+      "id": "wifi",
+      "icon": "󰖩",
+      "file": "store/plugins/wifi",
+      "name": {
+        "en": "Wi-Fi",
+        "pt-BR": "Wi-Fi"
+      },
+      "description": {
+        "en": "A button to turn the Wi-Fi on or off, big for a moment when it changes.",
+        "pt-BR": "Um botão para ligar ou desligar o Wi-Fi, grande por um momento quando muda."
+      },
+      "sha256": "851e6342ccccbcc133cd9351a9fd2ba292c9dcd487695a8de80bd94e17452166",
+      "size": 2658
     }
   ]
 }
