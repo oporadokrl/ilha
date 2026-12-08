@@ -80,6 +80,15 @@ ApplicationWindow {
         : notes.map(note => ({ kind: "note", data: note }))
             .concat(tileItems.map(item => ({ kind: "plugin", data: item })))
             .concat(switches.map(item => ({ kind: "plugin", data: item })))
+            .concat(players.map(item => ({ kind: "plugin", data: item })))
+    // The player the arrows chose, if they chose one: left and right press
+    // its first and last buttons (back and skip) rather than move on.
+    readonly property var chosenPlayer: {
+        if (!expanded || !overview || banner !== null)
+            return null
+        const row = rows[selected]
+        return row && row.kind === "plugin" && (row.data.controls || []).length > 1 ? row.data : null
+    }
     // In the small island: the clock (and anything else that asks) as text,
     // the rest as icons.
     readonly property var always: items.filter(item => item.always)
@@ -199,6 +208,12 @@ ApplicationWindow {
         else if (featured.id !== undefined)
             Backend.activate(featured.id)
     }
+    // The chosen player's first button (0) or last (1).
+    function pressEnd(last: int): void {
+        const player = chosenPlayer
+        if (player !== null)
+            Backend.control(player.id, last === 1 ? player.controls.length - 1 : 0)
+    }
     function dismissSelected() {
         const row = rows[selected]
         if (row && row.kind === "note")
@@ -250,12 +265,14 @@ ApplicationWindow {
     Shortcut {
         sequence: "Right"
         onActivated: win.panelItem !== null ? win.monthOffset += (win.rightToLeft ? -1 : 1)
-                                            : win.select(win.rightToLeft ? -1 : 1)
+            : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 0 : 1)
+            : win.select(win.rightToLeft ? -1 : 1)
     }
     Shortcut {
         sequence: "Left"
         onActivated: win.panelItem !== null ? win.monthOffset -= (win.rightToLeft ? -1 : 1)
-                                            : win.select(win.rightToLeft ? 1 : -1)
+            : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 1 : 0)
+            : win.select(win.rightToLeft ? 1 : -1)
     }
     Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
     Shortcut {
@@ -825,17 +842,27 @@ ApplicationWindow {
                         delegate: Rectangle {
                             id: player
                             required property var modelData
+                            required property int index
+                            readonly property int rowIndex: win.notes.length + win.tileItems.length + win.switches.length + index
+                            readonly property bool chosen: rowIndex === win.selected
                             objectName: "player"
                             Layout.fillWidth: true
                             Layout.topMargin: 4
                             Layout.preferredHeight: 64
                             radius: Math.min(6, Theme.radius)
-                            color: playerHover.hovered ? win.hoverFill : win.controlFill
-                            border.width: playerHover.hovered ? Theme.shell.hoverBorderWidth : Theme.shell.controlBorderWidth
-                            border.color: playerHover.hovered ? win.hoverBorder : win.controlBorder
+                            color: player.chosen ? win.hoverFill : win.controlFill
+                            border.width: player.chosen ? Theme.shell.hoverBorderWidth : Theme.shell.controlBorderWidth
+                            border.color: player.chosen ? win.hoverBorder : win.controlBorder
 
-                            HoverHandler { id: playerHover }
-                            TapHandler { onTapped: win.openTile(player.modelData) }
+                            HoverHandler {
+                                onHoveredChanged: if (hovered) { win.selected = player.rowIndex; win.byKeyboard = false }
+                            }
+                            TapHandler {
+                                onTapped: {
+                                    win.selected = player.rowIndex
+                                    win.openTile(player.modelData)
+                                }
+                            }
 
                             RowLayout {
                                 anchors.fill: parent

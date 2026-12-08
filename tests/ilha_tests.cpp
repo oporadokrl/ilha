@@ -84,6 +84,41 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+// The island's window offscreen, with its own folder, theme, language and
+// settings, so a test never depends on the desktop's.
+struct Island {
+    QTemporaryDir dir;
+    Translator translator{dir.path() + "/language"};
+    Theme theme{dir.path()};
+    Backend backend{(QDir(dir.path()).mkpath("plugins"), dir.path() + "/plugins"), false};
+    Surface surface;
+    Notifications notes{dir.path() + "/state"};
+    Settings settings{dir.path() + "/config"};
+    Store store{dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false};
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+
+    bool open() {
+        QCoreApplication::installTranslator(&translator);
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
+        engine.addImageProvider("ilha", notes.createImageProvider());
+        engine.loadFromModule("Ilha", "Main");
+        if (engine.rootObjects().isEmpty())
+            return false;
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window)
+            return false;
+        window->show();
+        if (!QTest::qWaitForWindowExposed(window))
+            return false;
+        window->requestActivate();
+        return QTest::qWaitForWindowActive(window);
+    }
+    ~Island() { QCoreApplication::removeTranslator(&translator); }
+    QQuickItem *find(const QString &name) const { return item(window->contentItem(), name); }
+    QString plugins() const { return dir.path() + "/plugins"; }
+};
+
 // How many of the window's items with this objectName are shown.
 int shown(QQuickItem *from, const QString &name) {
     int count = 0;
@@ -1132,6 +1167,27 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void theKeyboardReachesThePlayer() {
+        Island island;
+        QVERIFY(island.open());
+        plugin(island.plugins(), "player", R"(say() { printf '{"text": "%s", "controls": [{"icon": "a"}, {"icon": "b"}, {"icon": "c"}]}\n' "$1"; }
+say Song
+while read -r line; do say "got $line"; done)");
+        QTRY_COMPARE(textOf(island.backend, "player"), QString("Song"));
+
+        // Open, the player is the only row: chosen, it is lit.
+        QTest::keyClick(island.window, Qt::Key_Space);
+        QTRY_VERIFY(island.find("player") != nullptr);
+        QVERIFY(island.window->property("chosenPlayer").value<QVariantMap>().value("id") == "player");
+        // Right and left press its last and first buttons; Enter clicks it.
+        QTest::keyClick(island.window, Qt::Key_Right);
+        QTRY_COMPARE(textOf(island.backend, "player"), QString("got control 2"));
+        QTest::keyClick(island.window, Qt::Key_Left);
+        QTRY_COMPARE(textOf(island.backend, "player"), QString("got control 0"));
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_COMPARE(textOf(island.backend, "player"), QString("got click"));
     }
 
     void iconsOnlyShowAChangeAsABigIconInARing() {

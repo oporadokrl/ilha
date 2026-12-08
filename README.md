@@ -85,6 +85,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 |-----|--------|
 | <kbd>Space</kbd> | Open or close the island |
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Choose a notification or tile |
+| <kbd>←</kbd> <kbd>→</kbd> on the music card | Go back, or skip |
 | <kbd>Enter</kbd> | Click the chosen one, or open its panel |
 | <kbd>Esc</kbd> | Back out of a panel, or close the island |
 | <kbd>Delete</kbd> | Dismiss the chosen notification |
