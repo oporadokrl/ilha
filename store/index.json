@@ -167,6 +167,21 @@
       "size": 1601
     },
     {
+      "id": "timer",
+      "icon": "󰔟",
+      "file": "src/examples/timer",
+      "name": {
+        "en": "Timer",
+        "pt-BR": "Timer"
+      },
+      "description": {
+        "en": "A timer or the stopwatch, counting beside the time; a bell when it is up.",
+        "pt-BR": "Um timer ou o cronômetro, contando ao lado da hora; um sino quando acaba."
+      },
+      "sha256": "fbb8005ad351ac8d6cacb4c2be1c5a469574f963260c6be53d01261a3c2717fb",
+      "size": 6959
+    },
+    {
       "id": "network",
       "icon": "󰖩",
       "file": "store/plugins/network",

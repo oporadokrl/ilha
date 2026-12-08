@@ -177,6 +177,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |
+| `timer` | A timer or the stopwatch, counting beside the time; a bell, big, and a notification when a timer is up. From a key binding: `echo 10m > "$XDG_RUNTIME_DIR/ilha-timer"` (or `90s`, `stopwatch`, `pause`, `resume`, `stop`) | 1, 5, 10 or 25 minutes, or the stopwatch; while one runs, pause, one more minute, or stop |
 | `network` (store) | The Wi-Fi and its signal, or a cable; red when offline | Every connection, and open the network settings |
 | `screen-record` (store) | A switch to record the screen, red while recording | Pick a region and start, or stop |
 | `screenshot` (store) | A button for a screenshot | Close the island and pick what to capture |

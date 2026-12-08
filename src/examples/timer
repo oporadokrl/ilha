@@ -1,0 +1,179 @@
+#!/bin/bash
+# A timer and a stopwatch. Click the tile for a timer of 1, 5, 10 or 25
+# minutes, or the stopwatch; while one runs it counts beside the time in the
+# closed island, and its panel pauses, adds a minute, or stops it. When a
+# timer ends, the island shows a bell, big, and a notification stays.
+#
+# From a key binding or a script, write to its FIFO:
+#   echo 10m > "$XDG_RUNTIME_DIR/ilha-timer"   # a timer of 10 minutes
+#   echo 90s > "$XDG_RUNTIME_DIR/ilha-timer"   # of 90 seconds
+#   echo stopwatch|pause|resume|stop > "$XDG_RUNTIME_DIR/ilha-timer"
+# It ticks once a second only while something runs; otherwise it waits.
+command -v jq >/dev/null || { echo "timer: jq isn't installed" >&2; exit 1; }
+
+[[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
+t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+# Its commands, from the island (clicks) and from outside, in one FIFO. Open
+# for reading and writing, so it never sees an end when a writer closes.
+fifo=${XDG_RUNTIME_DIR:-/tmp}/ilha-timer
+[[ -p $fifo ]] || { rm -f "$fifo"; mkfifo -m 600 "$fifo"; } || exit 1
+exec 4<>"$fifo"
+exec 3<&0
+while read -r line; do printf '%s\n' "$line" >"$fifo"; done <&3 &
+
+icon=$'\U000F051F'      # a timer
+watch_icon=$'\U000F13AB' # a stopwatch
+bell=$'\U000F009A'
+presets=(60 300 600 1500)
+
+mode=idle   # idle, timer or stopwatch
+paused=false
+total=0     # a timer's length, in seconds
+mark=0      # running: when it ends (timer) or began (stopwatch), in ms
+held=0      # paused: what was left (timer) or counted (stopwatch), in ms
+
+now() { local e=${EPOCHREALTIME/[.,]/}; echo $((e / 1000)); }
+# 75 seconds: "1:15"; an hour or more: "1:02:05".
+clock() {
+  local s=$1
+  if ((s >= 3600)); then printf '%d:%02d:%02d' $((s / 3600)) $((s / 60 % 60)) $((s % 60))
+  else printf '%d:%02d' $((s / 60)) $((s % 60)); fi
+}
+minutes() { if ((${1} % 60 == 0)); then t "$(($1 / 60)) min" "$(($1 / 60)) min"; else t "${1} s" "${1} s"; fi; }
+
+start_timer() {
+  ((${1} > 0 && ${1} <= 86400)) || return
+  mode=timer paused=false total=$1 mark=$(($(now) + $1 * 1000))
+}
+start_watch() { mode=stopwatch paused=false mark=$(now); }
+pause() {
+  [[ $mode == idle || $paused == true ]] && return
+  if [[ $mode == timer ]]; then held=$((mark - $(now))); else held=$(($(now) - mark)); fi
+  paused=true
+}
+resume() {
+  [[ $mode == idle || $paused == false ]] && return
+  if [[ $mode == timer ]]; then mark=$(($(now) + held)); else mark=$(($(now) - held)); fi
+  paused=false
+}
+stop() { mode=idle paused=false; }
+add_minute() {
+  [[ $mode == timer ]] || return
+  total=$((total + 60))
+  if [[ $paused == true ]]; then held=$((held + 60000)); else mark=$((mark + 60000)); fi
+}
+
+# What is left (timer) or counted (stopwatch), in whole seconds.
+seconds() {
+  local ms
+  if [[ $paused == true ]]; then ms=$held
+  elif [[ $mode == timer ]]; then ms=$((mark - $(now)))
+  else ms=$(($(now) - mark)); fi
+  ((ms < 0)) && ms=0
+  if [[ $mode == timer ]]; then echo $(((ms + 999) / 1000)); else echo $((ms / 1000)); fi
+}
+
+# The panel's rows, and what clicking each one does.
+rows=() actions=()
+row() { rows+=("$(jq -nc --arg icon "$1" --arg text "$2" '{icon: $icon, text: $text, click: true}')"); actions+=("$3"); }
+panel() {
+  rows=() actions=()
+  if [[ $mode == idle ]]; then
+    local s
+    for s in "${presets[@]}"; do row "$icon" "$(minutes "$s")" "start $s"; done
+    row "$watch_icon" "$(t Stopwatch Cronômetro)" stopwatch
+  else
+    if [[ $paused == true ]]; then row $'\U000F040A' "$(t Resume Continuar)" resume
+    else row $'\U000F03E4' "$(t Pause Pausar)" pause; fi
+    [[ $mode == timer ]] && row $'\U000F0415' "$(t "One more minute" "Mais um minuto")" add
+    row $'\U000F04DB' "$(t Stop Parar)" stop
+  fi
+}
+
+last=""
+report() {
+  local line s detail
+  panel
+  local panel_json
+  panel_json=$(printf '%s\n' "${rows[@]}" | jq -sc .)
+  if [[ $mode == idle ]]; then
+    line=$(jq -nc --arg icon "$icon" --arg text "$(t Timer Timer)" \
+      --arg detail "$(t "A timer or the stopwatch" "Um timer ou o cronômetro")" --argjson panel "$panel_json" \
+      '{icon: $icon, text: $text, detail: $detail, priority: -30, panel: $panel}')
+  else
+    s=$(seconds)
+    if [[ $mode == timer ]]; then
+      detail="$(t "Timer of" "Timer de") $(minutes "$total")"
+    else
+      detail=$(t Stopwatch Cronômetro)
+    fi
+    [[ $paused == true ]] && detail="$detail · $(t paused pausado)"
+    line=$(jq -nc --arg icon "$([[ $mode == timer ]] && echo "$icon" || echo "$watch_icon")" \
+      --arg text "$(clock "$s")" --arg detail "$detail" --argjson panel "$panel_json" \
+      --argjson progress "$([[ $mode == timer ]] && awk -v s="$s" -v t="$total" 'BEGIN { print (t > 0 ? s / t : 0) }' || echo -1)" \
+      --argjson paused "$paused" \
+      '{icon: $icon, text: $text, detail: $detail, panel: $panel, priority: (if $paused then 1 else 2 end)}
+       + (if $progress >= 0 then {progress: $progress} else {} end)')
+  fi
+  [[ $line == "$last" ]] && return
+  last=$line
+  echo "$line"
+}
+
+# A timer that has run out: a bell, big, and a notification that stays.
+ring() {
+  local length=$total
+  stop
+  last=""
+  jq -nc --arg icon "$icon" --arg text "$(t Timer Timer)" --arg bell "$bell" \
+    --arg done "$(t "Time's up" "Tempo esgotado")" --arg detail "$(t "Timer of" "Timer de") $(minutes "$length")" \
+    '{icon: $icon, text: $text, priority: -30, splash: {icon: $bell, text: $done, detail: $detail, color: "green", seconds: 8}}'
+  command -v notify-send >/dev/null &&
+    notify-send -a "$(t Timer Timer)" -i alarm-clock "$(t "Time's up" "Tempo esgotado")" "$(t "Timer of" "Timer de") $(minutes "$length")" &
+  for sound in /usr/share/sounds/freedesktop/stereo/complete.oga /usr/share/sounds/freedesktop/stereo/bell.oga; do
+    [[ -f $sound ]] && command -v pw-play >/dev/null && { pw-play "$sound" >/dev/null 2>&1 & break; }
+  done
+}
+
+command_line() {
+  local line=$1 n
+  case $line in
+    "click "*)
+      n=${line#click }
+      [[ $n =~ ^[0-9]+$ ]] && ((n < ${#actions[@]})) && command_line "${actions[n]}"
+      ;;
+    "start "*) n=${line#start }; [[ $n =~ ^[0-9]+$ ]] && start_timer "$n" ;;
+    stopwatch) start_watch ;;
+    pause) pause ;;
+    resume) resume ;;
+    toggle) if [[ $paused == true ]]; then resume; else pause; fi ;;
+    stop) stop ;;
+    add) add_minute ;;
+    click) ;; # the tile opens its panel
+    *)
+      if [[ $line =~ ^([0-9]{1,4})(s|m|h)?$ ]]; then
+        n=${BASH_REMATCH[1]}
+        case ${BASH_REMATCH[2]} in
+          s) start_timer "$n" ;;
+          h) start_timer $((n * 3600)) ;;
+          *) start_timer $((n * 60)) ;;
+        esac
+      fi
+      ;;
+  esac
+}
+
+report
+while true; do
+  # Running: wake each second to count; otherwise wait for a command.
+  if [[ $mode != idle && $paused == false ]]; then
+    read -r -t 1 line <&4 && command_line "$line"
+  else
+    read -r line <&4 && command_line "$line"
+  fi
+  if [[ $mode == timer && $paused == false ]] && (($(seconds) == 0)); then
+    ring
+  fi
+  report
+done

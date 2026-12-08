@@ -685,11 +685,11 @@ private slots:
         QTemporaryDir dir;
         {
             Backend backend(dir.path() + "/plugins", true);
-            for (const QString name : {"clock", "volume", "brightness", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake"})
+            for (const QString name : {"clock", "volume", "brightness", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake", "timer"})
                 QVERIFY2(QFileInfo(dir.path() + "/plugins/" + name).isExecutable(), qPrintable(name));
         }
         // A folder the user emptied stays empty.
-        for (const QString name : {"clock", "volume", "brightness", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake"})
+        for (const QString name : {"clock", "volume", "brightness", "battery", "music", "calendar", "weather", "update", "indicators", "agents", "stay-awake", "timer"})
             QVERIFY(QFile::remove(dir.path() + "/plugins/" + name));
         Backend again(dir.path() + "/plugins", true);
         QVERIFY(QDir(dir.path() + "/plugins").isEmpty());

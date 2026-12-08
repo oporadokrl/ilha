@@ -16,5 +16,6 @@
         <file alias="examples/indicators">examples/indicators</file>
         <file alias="examples/agents">examples/agents</file>
         <file alias="examples/stay-awake">examples/stay-awake</file>
+        <file alias="examples/timer">examples/timer</file>
     </qresource>
 </RCC>
