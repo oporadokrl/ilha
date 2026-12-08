@@ -9,8 +9,18 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 </p>
 
 <p align="center">
-  <img src="docs/open.png" alt="The open island: plugin tiles, switches, and the music playing with its buttons" width="420">
+  <img src="docs/open.png" alt="The open island: plugin tiles, switches, and the song playing on a card with its cover, a time bar and its buttons" width="420">
   <img src="docs/month.png" alt="The clock's panel: the month, with the next events under it" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/notes-closed.png" alt="Three notifications from Signal as one line, with how many, above one from Mail" width="420">
+  <img src="docs/notes-open.png" alt="The Signal group opened: each of its three notifications under its line" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/agents.png" alt="The agents' panel: every usage limit, the default agent's first, then the agents installed, the default starred" width="420">
+  <img src="docs/timer.png" alt="The timer's panel: 1, 5, 10 or 25 minutes, or the stopwatch" width="420">
 </p>
 
 <p align="center">
@@ -21,15 +31,17 @@ A small capsule over the middle of the bar shows the time and whatever is happen
   <img src="docs/icon-splash.png" alt="Icons only: the charger as a big icon inside a ring, and Bluetooth as a big icon alone">
 </p>
 
-- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, system updates, and Omarchy's indicators.
-- **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications arrive in full, the island growing to show them, then wait one line each, opening in full under the pointer, with their pictures, actions, and Do Not Disturb.
-- **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit.
+- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, a timer and stopwatch, system updates, and Omarchy's indicators, and its store has switches for Wi-Fi, Bluetooth, the microphone, the night light and screen recording.
+- **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications arrive in full, the island growing to show them, then wait one line each, opening in full under the pointer, with their pictures, actions, and Do Not Disturb; several from one app are one line until opened.
+- **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit and a choice of default agent, the timer its lengths.
+- **A player.** The song playing is a card with its cover, a bar to click to go anywhere in it, and buttons to go back, play or pause, and skip; the wheel over the closed island turns the volume, or skips while a song plays.
+- **Live activities.** A timer, the stopwatch, or a screen recording counts beside the time in the closed island; the charger, the volume, the brightness, and switches such as Bluetooth go big for a moment, as a phone's island does.
 - **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
 - **Out of the way.** It takes the pointer only where it is drawn. It takes the keyboard only when you open it on purpose, so a pointer passing over the bar never steals the keyboard from the window you are typing in.
 
 ## Install
 
-Ilha needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The example plugins use `jq`, `inotifywait` (from inotify-tools), and `curl`.
+Ilha needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The example plugins use `jq`, `inotifywait` (from inotify-tools), and `curl`, and the brightness plugin `brightnessctl`.
 
 ```sh
 git clone https://github.com/oporadokrl/ilha
@@ -69,11 +81,25 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 ## Using it
 
-**Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. The settings (the gear at the foot of the open island, or <kbd>S</kbd>) can put the battery on the other side, and set how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile. *Glass*, also in the settings, makes the island frosted glass: see-through, over a blur of what is behind it, with light rims. On Hyprland the island asks for that blur itself while glass is on (`hyprctl eval`, with Omarchy's own frosted glass and a layer rule for the island alone), writes nothing to your config, and reloads Hyprland's config to undo it when glass is turned off or the island quits. *Accent border* draws the island's border, open or closed, in the theme's accent color; an alarm still turns it red. *Animation time* sets how long the island takes to grow, shrink and fade: off, fast (half the time), normal, slow (one and a half times), or slower (twice); the spring keeps its bounce at every speed. *Hidden* keeps the island out of sight, above the top of the screen, until something changes: the charger going in or out, a switch such as Bluetooth turned on or off, the volume, a notification, or a plugin that asks to be seen or is urgent. Bring the pointer to the top edge, where the island sits, and it comes down; it goes back up a moment after the pointer leaves. *Edge pressure* sets how long the pointer has to press on that edge first: none, light (0.2 s), medium (0.5 s), or firm (1 s), so a pointer passing by the top of the screen doesn't bring it. *Icons only* shows a change of status (the charger, a switch, the volume) as an icon alone: the island grows into a rounded square with the icon big in it, and when the change has a meter, such as the battery's charge or the volume, the meter is a ring around the icon. Settings are kept in `~/.config/ilha/settings.json`.
+**Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, a timer or a screen recording counting, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. The wheel over it turns the volume up or down, or, while a song plays, skips to the next or goes back.
+
+**The settings**, the gear at the foot of the open island (or <kbd>S</kbd>), are kept in `~/.config/ilha/settings.json`:
+
+<p align="center">
+  <img src="docs/settings.png" alt="The settings: battery in the small island, glass, accent border, hidden, icons only, animation time, and alert time" width="420">
+</p>
+
+- *Battery in the small island* puts the battery's icon on the other side of the time.
+- *Glass* makes the island frosted glass: see-through, over a blur of what is behind it, with light rims. On Hyprland the island asks for that blur itself while glass is on (`hyprctl eval`, with Omarchy's own frosted glass and a layer rule for the island alone), writes nothing to your config, and reloads Hyprland's config to undo it when glass is turned off or the island quits.
+- *Accent border* draws the island's border, open or closed, in the theme's accent color; an alarm still turns it red.
+- *Hidden* keeps the island out of sight, above the top of the screen, until something changes: the charger going in or out, a switch such as Bluetooth turned on or off, the volume, a notification, or a plugin that asks to be seen or is urgent. Bring the pointer to the top edge, where the island sits, and it comes down; it goes back up a moment after the pointer leaves. *Edge pressure*, beside it, sets how long the pointer has to press on that edge first: none, light (0.2 s), medium (0.5 s), or firm (1 s), so a pointer passing by the top of the screen doesn't bring it.
+- *Icons only* shows a change of status (the charger, a switch, the volume) as an icon alone: the island grows into a rounded square with the icon big in it, and when the change has a meter, such as the battery's charge or the volume, the meter is a ring around the icon.
+- *Animation time* sets how long the island takes to grow, shrink and fade: off, fast (half the time), normal, slow (one and a half times), or slower (twice); the spring keeps its bounce at every speed.
+- *Alert time* sets how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile.
 
 **The plugin store**, at the foot of the settings (or <kbd>P</kbd>), lists the plugins installed, to remove, and the ones you don't have yet, to install. Removing moves a plugin to the trash. The plugins Ilha comes with install from Ilha itself, offline; others are listed in [`store/index.json`](store/index.json) here, and are downloaded and installed only when their size and SHA-256 match it. To add one, put it in `store/plugins/`, list it in the index, and run `bin/store-index`.
 
-**Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on. At the foot, a plugin with buttons of its own is a wide card: the music playing, with buttons to go back, play or pause, and skip. However the island closes (<kbd>Esc</kbd>, a click elsewhere, the pointer leaving), it opens again on this first view, not on the panel left open.
+**Open**, notifications come first, one line each. Each opens in full when the pointer rests on it or the arrow keys choose it; a critical notification is always shown whole. Below them are the plugins' tiles. Under the tile grid are switches, small round buttons such as *stay awake*, lit while they are on. At the foot, a plugin with buttons of its own is a wide card: the music playing, with its cover, a bar of where it is in the song to click to go there, and buttons to go back, play or pause, and skip. However the island closes (<kbd>Esc</kbd>, a click elsewhere, the pointer leaving), it opens again on this first view, not on the panel left open.
 
 **Notifications** arrive as a banner for five seconds, the island growing to show them whole (who sent it, what it says, its picture and buttons), or for as long as they ask; critical ones stay until dismissed. After the banner, a notification stays in the list until you click or dismiss it. Two or more from one app are one line, with how many and the newest; click it, or press <kbd>Enter</kbd>, to open the group and see each one, and <kbd>Delete</kbd> on it dismisses them all. A critical one is always on its own.
 - **Clicking** runs its default action, or else focuses the app that sent it.
@@ -84,11 +110,11 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 | Key | Action |
 |-----|--------|
 | <kbd>Space</kbd> | Open or close the island |
-| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Choose a notification or tile |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Choose a notification, a group of them, a tile, or the music card |
 | <kbd>←</kbd> <kbd>→</kbd> on the music card | Go back, or skip |
-| <kbd>Enter</kbd> | Click the chosen one, or open its panel |
+| <kbd>Enter</kbd> | Click the chosen one, open its panel, or open or close a group of notifications |
 | <kbd>Esc</kbd> | Back out of a panel, or close the island |
-| <kbd>Delete</kbd> | Dismiss the chosen notification |
+| <kbd>Delete</kbd> | Dismiss the chosen notification, or every one of a group |
 | <kbd>C</kbd> | Clear all notifications |
 | <kbd>D</kbd> | Turn Do Not Disturb on or off |
 | <kbd>S</kbd> | Open the settings |
@@ -160,7 +186,7 @@ A bash plugin that reads clicks in a background loop has to pass stdin along by 
 
 The folder is watched, so a plugin you add, edit, or delete is started, restarted, or stopped at once. A plugin that fails is shown with the last line it wrote to stderr. Each plugin runs in its own process group, which is stopped with the island.
 
-Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`.
+Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`. `timer` and `screen-record` tick once a second, and only while something runs, to count it.
 
 ### The examples
 
@@ -189,15 +215,15 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 
 ## What it costs
 
-Measured on a laptop running Omarchy, with the island open and closed over 25 minutes, thirteen plugins, and music playing:
+Measured on a laptop running Omarchy, with the island running for 40 minutes, sixteen plugins, and a song paused:
 
 | | Memory (PSS) | Processor |
 |---|---|---|
-| The island | about 97 MiB | |
-| The plugins, in 35 small processes | about 13 MiB, none above 1.5 MiB | |
-| **In all** | **about 110 MiB** | **about 0.1% of one core** |
+| The island | about 83 MiB | |
+| The plugins, in 51 small processes | about 20 MiB, none above 1.3 MiB | |
+| **In all** | **about 104 MiB** | **about 0.25% of one core** |
 
-Most of the island's memory is Qt and QML drawing it, glass included; its RSS, which counts shared libraries in full, is about 177 MiB. The processor stays near idle because the plugins wait on the system's own events (D-Bus, UPower, inotify, PulseAudio) rather than polling: in 25 minutes the island and its plugins used 7 seconds of processor time.
+Most of the island's memory is Qt and QML drawing it, glass included, its QML compiled ahead of time; its RSS, which counts shared libraries in full, is about 180 MiB. The processor stays near idle because the plugins wait on the system's own events (D-Bus, UPower, udev, inotify, PipeWire) rather than polling: in 40 minutes, its start included, the island and its plugins used 16 seconds of processor time.
 
 PSS shares the memory of shared libraries out among the processes that use them, so it is the fairest total. To measure it on your own machine:
 

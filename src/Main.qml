@@ -2249,8 +2249,9 @@ ApplicationWindow {
                 model: [
                     { keys: "Space", action: qsTr("Open or close the island") },
                     { keys: "↑ ↓", action: qsTr("Choose a notification or plugin") },
-                    { keys: "Enter", action: qsTr("Click the chosen one") },
-                    { keys: "Delete", action: qsTr("Dismiss the chosen notification") },
+                    { keys: "← →", action: qsTr("On the music card: go back, or skip") },
+                    { keys: "Enter", action: qsTr("Click the chosen one, or open a group") },
+                    { keys: "Delete", action: qsTr("Dismiss the chosen notification, or a group") },
                     { keys: "C", action: qsTr("Clear all notifications") },
                     { keys: "D", action: qsTr("Turn Do Not Disturb on or off") },
                     { keys: "Esc", action: qsTr("Close the island") },
