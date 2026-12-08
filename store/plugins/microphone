@@ -1,6 +1,7 @@
 #!/bin/bash
 # The microphone, as a switch: lit while it is on, red with a struck-through
-# microphone when muted. Click it to mute or unmute.
+# microphone when muted. Click it to mute or unmute. Muting or unmuting takes
+# the whole island a moment, big, as Bluetooth turned on or off does.
 # Waits on PipeWire's events through `pactl subscribe`; it never polls.
 command -v wpctl >/dev/null || { echo "microphone: wpctl isn't installed" >&2; exit 1; }
 command -v pactl >/dev/null || { echo "microphone: pactl isn't installed" >&2; exit 1; }
@@ -20,24 +21,38 @@ while read -r line; do
   fi
 done <&3 &
 
-last=""
+last="" laston=""
 report() {
-  local state line
+  local state line on=""
   state=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || state=""
   if [[ -z $state ]]; then
     line=""
   elif [[ $state == *MUTED* ]]; then
+    on=false
     line=$(jq -nc --arg icon $'\U000F036D' --arg text "$(t "Microphone muted" "Microfone mudo")" \
       --arg detail "$(t "Click to unmute" "Clique para ligar")" \
       '{icon: $icon, switch: true, on: false, color: "red", text: $text, detail: $detail}')
   else
+    on=true
     line=$(jq -nc --arg icon $'\U000F036C' --arg text "$(t Microphone Microfone)" \
       --arg detail "$(t "On · click to mute" "Ligado · clique para silenciar")" \
       '{icon: $icon, switch: true, on: true, text: $text, detail: $detail}')
   fi
   [[ $line == "$last" ]] && return
   last=$line
-  echo "$line"
+  # Muted or unmuted (not at start): the whole island, as a moment.
+  if [[ -n $laston && -n $on && $on != "$laston" ]]; then
+    if [[ $on == true ]]; then
+      jq -c --arg detail "$(t "Microphone on" "Microfone ligado")" \
+        '.splash = {icon: .icon, detail: $detail, color: "green", seconds: 2}' <<<"$line"
+    else
+      jq -c --arg detail "$(t "Microphone muted" "Microfone mudo")" \
+        '.splash = {icon: .icon, detail: $detail, color: "red", seconds: 2}' <<<"$line"
+    fi
+  else
+    echo "$line"
+  fi
+  [[ -n $on ]] && laston=$on
 }
 
 report
