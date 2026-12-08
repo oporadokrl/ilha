@@ -179,7 +179,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |
 | `timer` | A timer or the stopwatch, counting beside the time; a bell, big, and a notification when a timer is up. From a key binding: `echo 10m > "$XDG_RUNTIME_DIR/ilha-timer"` (or `90s`, `stopwatch`, `pause`, `resume`, `stop`) | 1, 5, 10 or 25 minutes, or the stopwatch; while one runs, pause, one more minute, or stop |
 | `network` (store) | The Wi-Fi and its signal, or a cable; red when offline | Every connection, and open the network settings |
-| `screen-record` (store) | A switch to record the screen, red while recording | Pick a region and start, or stop |
+| `screen-record` (store) | A switch to record the screen; while recording, a red tile, and how long it has been recording beside the time in the closed island | Pick a region and start, or stop |
 | `screenshot` (store) | A button for a screenshot | Close the island and pick what to capture |
 | `night-light` (store) | A switch for the night light | Turn it on or off |
 | `microphone` (store) | A switch for the microphone, red while muted | Mute or unmute |

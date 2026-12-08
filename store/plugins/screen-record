@@ -1,7 +1,9 @@
 #!/bin/bash
-# Screen recording, as a switch: lit and red while recording. Click it to
-# pick a region and start, or to stop. Omarchy's recorder keeps its pid in a
-# file, watched here, so a recording started or stopped anywhere shows at once.
+# Screen recording, as a switch. Click it to pick a region and start. While
+# recording it is a red tile instead, and the closed island shows how long
+# it has been recording beside the time; click it to stop. Omarchy's recorder
+# keeps its pid in a file, watched here, so a recording started or stopped
+# anywhere shows at once, timed from when that file was made.
 command -v inotifywait >/dev/null || { echo "screen-record: inotifywait isn't installed" >&2; exit 1; }
 command -v omarchy-capture-screenrecording >/dev/null || exit 0 # Not Omarchy: nothing to switch.
 
@@ -12,6 +14,12 @@ pid_file=$runtime/omarchy-screenrecord-pid
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 recording() { [[ -f $pid_file ]] && kill -0 "$(<"$pid_file")" 2>/dev/null; }
+# 75 seconds: "1:15"; an hour or more: "1:02:05".
+clock() {
+  local s=$1
+  if ((s >= 3600)); then printf '%d:%02d:%02d' $((s / 3600)) $((s / 60 % 60)) $((s % 60))
+  else printf '%d:%02d' $((s / 60)) $((s % 60)); fi
+}
 
 exec 3<&0
 while read -r line; do
@@ -28,9 +36,10 @@ icon=$'\U000F0EC2'
 last=""
 while true; do
   if recording; then
-    line=$(jq -nc --arg icon "$icon" --arg text "$(t Recording Gravando)" \
-      --arg detail "$(t "Click to stop" "Clique para parar")" \
-      '{icon: $icon, switch: true, on: true, color: "red", text: $text, detail: $detail}')
+    started=$(stat -c %Y "$pid_file" 2>/dev/null || date +%s)
+    line=$(jq -nc --arg icon "$icon" --arg text "$(clock $(($(date +%s) - started)))" \
+      --arg detail "$(t "Recording · click to stop" "Gravando · clique para parar")" \
+      '{icon: $icon, color: "red", text: $text, detail: $detail, priority: 5}')
   else
     line=$(jq -nc --arg icon "$icon" --arg text "$(t "Record the screen" "Gravar a tela")" \
       --arg detail "$(t "Click to pick what to record" "Clique para escolher o que gravar")" \
@@ -40,5 +49,11 @@ while true; do
     last=$line
     echo "$line"
   fi
-  inotifywait -qq -e create,delete,moved_to,moved_from,close_write "$runtime" 2>/dev/null || sleep 5
+  # Recording, it ticks each second; otherwise it only waits.
+  if recording; then
+    inotifywait -qq -t 1 -e create,delete,moved_to,moved_from,close_write "$runtime" 2>/dev/null
+    (($? == 1)) && sleep 1
+  else
+    inotifywait -qq -e create,delete,moved_to,moved_from,close_write "$runtime" 2>/dev/null || sleep 5
+  fi
 done
