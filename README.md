@@ -173,7 +173,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `volume` | The volume, big across the island for a moment whenever it changes; red and struck through when muted. The wheel over the closed island turns it up or down | Mute |
 | `brightness` | The screen's brightness, big across the island for a moment whenever it changes | |
 | `music` | What any MPRIS player is playing (Spotify, browsers, VLC, mpv), as a wide card with the song's cover, a bar to click to go anywhere in the song, and buttons to go back, play or pause, and skip. While a song plays, the wheel over the closed island skips to the next or goes back | Play or pause |
-| `agents` | The default coding agent's usage limit nearest its end (`omarchy default agent`), or with no default, the nearest of any agent's; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, the default agent's first, and start the agent |
+| `agents` | The default coding agent's usage limit nearest its end (`omarchy default agent`), or with no default, the nearest of any agent's; yellow from 80%, red from 95%, and beside the time for a while when it crosses either | Every limit, the default agent's first; the agents installed here, to make another the default; and start the agent |
 | `update` | An Omarchy update, when there is one | Update |
 | `indicators` | Night light, reminders, screen recording, passwordless sudo or login | Stop the recording, or turn the night light off |
 | `stay-awake` | A switch that keeps the computer awake | Turn it on or off |

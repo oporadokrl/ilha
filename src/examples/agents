@@ -5,8 +5,8 @@
 # limits, the nearest of any agent's; with its meter, yellow from 80% and red
 # from 95%. Crossing either comes beside
 # the time for as long as Ilha's settings say ("Alert time"), then goes back
-# to its tile. Click it for every limit and when each starts over, and to
-# start the default agent.
+# to its tile. Click it for every limit and when each starts over, the agents
+# installed here to choose another default from, and to start the default.
 #
 # It runs the update itself, as the Agents panel does: every 15 minutes, every
 # 3 while a limit is near. What the update writes is watched, so the island
@@ -34,10 +34,47 @@ default_agent() {
 [[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
+runtime=${XDG_RUNTIME_DIR:-/tmp}/ilha-agents
+mkdir -p "$runtime"
+
+# The panel's button starts the default agent; a row of an agent makes it the
+# default, through Omarchy. Which agent each row is, the report writes down.
 exec 3<&0
 while read -r line; do
-  [[ $line == click ]] && setsid omarchy-agent >/dev/null 2>&1 &
+  if [[ $line == click ]]; then
+    setsid omarchy-agent >/dev/null 2>&1 &
+  elif [[ $line =~ ^click\ ([0-9]{1,2})$ ]]; then
+    agent=$(sed -n "$((BASH_REMATCH[1] + 1))p" "$runtime/rows" 2>/dev/null)
+    [[ $agent =~ ^[a-z0-9-]+$ ]] && setsid omarchy-default-agent --select "$agent" >/dev/null 2>&1 &
+  fi
 done <&3 &
+
+# The agents Omarchy knows and are installed here, as the agents panel's
+# star offers them: checked again at each update.
+installed=() installed_at=0
+installed_agents() {
+  local now agent known
+  now=$(date +%s)
+  ((now - installed_at < 900)) && return
+  installed_at=$now installed=()
+  command -v omarchy-default-agent >/dev/null || return
+  known=$(sed -n 's/^# omarchy:args=\[\(.*\)\]$/\1/p' "$(command -v omarchy-default-agent)" | tr '|' ' ')
+  for agent in $known; do
+    [[ $agent =~ ^[a-z0-9-]+$ ]] && omarchy-default-agent --installed "$agent" >/dev/null 2>&1 && installed+=("$agent")
+  done
+}
+# An agent's name, as its usage record has it.
+agent_name() {
+  local id=$1 name
+  [[ $id == cursor-agent ]] && id=cursor
+  name=$(jq -r '.name // empty' "$usage_dir/$id.json" 2>/dev/null)
+  case $1 in
+    local) name=$(t "Local model" "Modelo local") ;;
+    pi) name=Pi ;;
+  esac
+  [[ -z $name ]] && name="${1^}"
+  printf '%s' "$name"
+}
 
 # Every limit of every agent, for the panel: the default agent's first, then
 # the fullest first.
@@ -75,14 +112,13 @@ alert_seconds() {
 
 # The level already announced this session, so a restart doesn't announce
 # it again; it drops when the limit starts over.
-runtime=${XDG_RUNTIME_DIR:-/tmp}/ilha-agents
-mkdir -p "$runtime"
 announced=$(cat "$runtime/level" 2>/dev/null)
 [[ $announced =~ ^[0-2]$ ]] || announced=0
 
 last="" near=false level=0
 report() {
   local data line=""
+  installed_agents
   data=$(nearest)
   if [[ -n $data ]]; then
     local percent detail resets
@@ -113,7 +149,23 @@ report() {
       [[ -n $resets_at ]] && when=$(date -d "$resets_at" '+%a %H:%M' 2>/dev/null) && when="$(t "resets" "reinicia") $when"
       panel=$(jq -c --arg label "$label" --arg detail "$when" --arg icon $'\U000F06A9' --argjson limit "$limit" \
         '. + [{icon: $icon, text: "\($limit.name) · \($label) \($limit.percent * 100 | round)%", detail: $detail}]' <<<"$panel")
-    done < <(limits | jq -c '.[]?')
+    done < <(limits | jq -c --argjson room $((12 - ${#installed[@]})) '.[0:$room][]?')
+    # Then the agents installed here: the default starred, a click on any
+    # other makes it the default. Each row's agent, in order, for the clicks.
+    local mine agent rows_file=$runtime/rows
+    mine=$([[ -r $defaults_dir/agent ]] && head -1 "$defaults_dir/agent")
+    jq -r '.[] | ""' <<<"$panel" >"$rows_file"
+    for agent in "${installed[@]}"; do
+      if [[ $agent == "$mine" ]]; then
+        panel=$(jq -c --arg icon $'\U000F04CE' --arg text "$(agent_name "$agent")" --arg detail "$(t "Default agent" "Agente padrão")" \
+          '. + [{icon: $icon, text: $text, detail: $detail}]' <<<"$panel")
+        echo "" >>"$rows_file"
+      else
+        panel=$(jq -c --arg icon $'\U000F04D2' --arg text "$(agent_name "$agent")" --arg detail "$(t "Click to make it the default" "Clique para usar como padrão")" \
+          '. + [{icon: $icon, text: $text, detail: $detail, click: true}]' <<<"$panel")
+        echo "$agent" >>"$rows_file"
+      fi
+    done
     line=$(jq -c --arg detail "$detail" --argjson percent "$percent" --arg icon $'\U000F06A9' \
       --argjson panel "$panel" --arg action "$(t "Start the agent" "Abrir o agente")" '{
         panel: $panel,

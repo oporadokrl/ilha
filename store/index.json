@@ -118,8 +118,8 @@
         "en": "How close the default coding agent is to its usage limits.",
         "pt-BR": "Quão perto o agente de código padrão está dos limites de uso."
       },
-      "sha256": "455d056d57ada3862258fcc2d21139754ca2e5319aec3671f2be405479b81987",
-      "size": 6907
+      "sha256": "ed7030c3b8794b01fd0684f75ad7155992f80d1294fecd3121396bb272096c9e",
+      "size": 9333
     },
     {
       "id": "update",
