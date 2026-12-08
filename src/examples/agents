@@ -1,7 +1,9 @@
 #!/bin/bash
 # Coding agents' usage limits, from the records `omarchy-agent-usage-update`
-# writes (what Omarchy's Agents panel shows): the limit nearest its end, with
-# its meter, yellow from 80% and red from 95%. Crossing either comes beside
+# writes (what Omarchy's Agents panel shows): the default agent's limit
+# nearest its end (`omarchy default agent`), or with no default, or none with
+# limits, the nearest of any agent's; with its meter, yellow from 80% and red
+# from 95%. Crossing either comes beside
 # the time for as long as Ilha's settings say ("Alert time"), then goes back
 # to its tile. Click it for every limit and when each starts over, and to
 # start the default agent.
@@ -16,6 +18,18 @@ command -v omarchy-agent-usage-update >/dev/null || exit 0 # Not Omarchy: nothin
 
 usage_dir=$HOME/.local/state/omarchy/agents/usage
 mkdir -p "$usage_dir"
+defaults_dir=$HOME/.config/omarchy/defaults
+
+# The default agent's usage record: its id, as the agent is named, but for a
+# harness whose record is named otherwise.
+default_agent() {
+  local agent
+  [[ -r $defaults_dir/agent ]] && read -r agent <"$defaults_dir/agent"
+  case $agent in
+    cursor-agent) agent=cursor ;;
+  esac
+  [[ $agent =~ ^[a-z0-9-]+$ ]] && echo "$agent"
+}
 
 [[ $(cat "$HOME/.config/omarchy/language" 2>/dev/null) == pt* ]] && pt=1
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
@@ -25,25 +39,28 @@ while read -r line; do
   [[ $line == click ]] && setsid omarchy-agent >/dev/null 2>&1 &
 done <&3 &
 
-# Every limit of every agent, for the panel: the fullest first.
+# Every limit of every agent, for the panel: the default agent's first, then
+# the fullest first.
 limits() {
-  jq -sc '
+  jq -sc --arg default "$(default_agent)" '
     [ .[] | select(type == "object" and (.limits | type) == "array")
       | . as $agent | .limits[] | select((.percent | type) == "number")
       | {name: ($agent.name // $agent.id), label: (.label // "" | sub(" \\(.*\\)$"; "")),
-         percent: .percent, resetsAt: (.resetsAt // "")} ]
-    | sort_by(-.percent) | .[0:12]
+         percent: .percent, resetsAt: (.resetsAt // ""), mine: ($agent.id == $default)} ]
+    | sort_by(if .mine then 0 else 1 end, -.percent) | .[0:12]
   ' "$usage_dir"/*.json 2>/dev/null
 }
 
-# The record and limit nearest their end, across every agent that has limits.
+# The record and limit nearest their end: the default agent's, or with no
+# default, or none with limits, across every agent that has them.
 nearest() {
-  jq -sc '
+  jq -sc --arg default "$(default_agent)" '
     [ .[] | select(type == "object" and (.limits | type) == "array")
       | . as $agent | .limits[] | select((.percent | type) == "number")
-      | {name: ($agent.name // $agent.id), tier: ($agent.tierLabel // ""), label: (.label // ""),
+      | {id: $agent.id, name: ($agent.name // $agent.id), tier: ($agent.tierLabel // ""), label: (.label // ""),
          percent: .percent, resetsAt: (.resetsAt // ""), all: [$agent.limits[] | select((.percent | type) == "number")]} ]
-    | max_by(.percent) // empty
+    | map(select(.id == $default)) as $mine
+    | (if ($mine | length) > 0 then $mine else . end) | max_by(.percent) // empty
   ' "$usage_dir"/*.json 2>/dev/null
 }
 
@@ -136,7 +153,9 @@ while true; do
     fi
   fi
   report
-  inotifywait -qq -t $((next_update - now > 0 ? next_update - now : 1)) -e close_write,moved_to "$usage_dir" 2>/dev/null
+  # The records, and the default agent: choosing another shows its limit.
+  inotifywait -qq -t $((next_update - now > 0 ? next_update - now : 1)) -e close_write,moved_to,create,delete \
+    "$usage_dir" "$defaults_dir" 2>/dev/null
   # An update writes every record in a burst; one look once it has settled.
   sleep 1
 done

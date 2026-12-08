@@ -115,11 +115,11 @@
         "pt-BR": "Agentes de IA"
       },
       "description": {
-        "en": "How close Claude, Codex and Gemini are to their usage limits.",
-        "pt-BR": "Quão perto Claude, Codex e Gemini estão dos limites de uso."
+        "en": "How close the default coding agent is to its usage limits.",
+        "pt-BR": "Quão perto o agente de código padrão está dos limites de uso."
       },
-      "sha256": "42e4f5eadc59a9d9b96314cf61793295bb24d4b8e043665c12abf1668857b6b9",
-      "size": 5976
+      "sha256": "455d056d57ada3862258fcc2d21139754ca2e5319aec3671f2be405479b81987",
+      "size": 6907
     },
     {
       "id": "update",
