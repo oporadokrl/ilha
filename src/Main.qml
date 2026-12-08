@@ -75,10 +75,48 @@ ApplicationWindow {
     // A plugin with buttons of its own, a player's: a wide card at the foot.
     readonly property var players: items.filter(item => !item.switch && (item.controls || []).length > 0)
     readonly property var switches: items.filter(item => item.switch)
+    // The notifications' rows: two or more from one app are one line, a
+    // group, until it is opened; then the group's line, and each under it.
+    // A critical one is always on its own.
+    property var openApps: []
+    readonly property var noteRows: {
+        const groups = [], byApp = {}
+        for (const note of notes) {
+            const app = note.critical ? "" : (note.appName || "")
+            if (app === "") {
+                groups.push({ app: "", notes: [note] })
+                continue
+            }
+            if (byApp[app] === undefined) {
+                byApp[app] = groups.length
+                groups.push({ app: app, notes: [] })
+            }
+            groups[byApp[app]].notes.push(note)
+        }
+        const list = []
+        for (const group of groups) {
+            if (group.notes.length < 2) {
+                list.push({ kind: "note", data: group.notes[0], grouped: false })
+                continue
+            }
+            const open = openApps.indexOf(group.app) >= 0
+            list.push({ kind: "group", app: group.app, notes: group.notes, open: open, data: group.notes[0] })
+            if (open)
+                for (const note of group.notes)
+                    list.push({ kind: "note", data: note, grouped: true })
+        }
+        return list
+    }
+    function toggleApp(app: string): void {
+        const open = openApps.slice()
+        const at = open.indexOf(app)
+        if (at >= 0) open.splice(at, 1)
+        else open.push(app)
+        openApps = open
+    }
     readonly property var rows: banner !== null
-        ? [{ kind: "note", data: banner }]
-        : notes.map(note => ({ kind: "note", data: note }))
-            .concat(tileItems.map(item => ({ kind: "plugin", data: item })))
+        ? [{ kind: "note", data: banner, grouped: false }]
+        : noteRows.concat(tileItems.map(item => ({ kind: "plugin", data: item })))
             .concat(switches.map(item => ({ kind: "plugin", data: item })))
             .concat(players.map(item => ({ kind: "plugin", data: item })))
     // The player the arrows chose, if they chose one: left and right press
@@ -168,6 +206,7 @@ ApplicationWindow {
     // However it closed (Escape, a click elsewhere, the pointer leaving), the
     // island opens again on its first view, not on the panel left open.
     onExpandedChanged: if (!expanded) {
+        openApps = []
         unpeek.restart()
         panelId = ""
         settingsOpen = false
@@ -184,7 +223,7 @@ ApplicationWindow {
     }
     // Up and down: one notification at a time, or a row of four tiles.
     function step(direction: int): int {
-        const first = notes.length, end = notes.length + tileItems.length
+        const first = noteRows.length, end = noteRows.length + tileItems.length
         const inTiles = selected >= first && selected < end && banner === null
         const next = selected + direction * 4
         if (inTiles && next >= first && next < end)
@@ -194,7 +233,9 @@ ApplicationWindow {
     function activate(row: var): void {
         if (!row)
             return
-        if (row.kind === "note")
+        if (row.kind === "group")
+            toggleApp(row.app)
+        else if (row.kind === "note")
             Notifications.activate(row.data.id)
         else
             openTile(row.data)
@@ -237,7 +278,10 @@ ApplicationWindow {
     }
     function dismissSelected() {
         const row = rows[selected]
-        if (row && row.kind === "note")
+        if (row && row.kind === "group")
+            for (const note of row.notes)
+                Notifications.dismiss(note.id)
+        else if (row && row.kind === "note")
             Notifications.dismiss(row.data.id)
     }
 
@@ -727,15 +771,21 @@ ApplicationWindow {
 
                     // The notifications, as cards: they are there to be read.
                     Repeater {
-                        model: !win.overview ? [] : win.rows.filter(row => row.kind === "note")
+                        model: !win.overview ? [] : win.rows.filter(row => row.kind === "note" || row.kind === "group")
                         delegate: Loader {
                             id: row
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            sourceComponent: noteRow
+                            // One of an open group: set in under its line.
+                            Layout.leftMargin: row.modelData.grouped ? 18 : 0
+                            sourceComponent: row.modelData.kind === "group" ? groupRow : noteRow
                             Binding { target: row.item; property: "data_"; value: row.modelData.data; when: row.item !== null }
                             Binding { target: row.item; property: "index_"; value: row.index; when: row.item !== null }
+                            Binding {
+                                target: row.item; property: "group_"; value: row.modelData
+                                when: row.item !== null && row.modelData.kind === "group"
+                            }
                         }
                     }
 
@@ -756,7 +806,7 @@ ApplicationWindow {
                                 id: tile
                                 required property var modelData
                                 required property int index
-                                readonly property int rowIndex: win.notes.length + index
+                                readonly property int rowIndex: win.noteRows.length + index
                                 readonly property bool chosen: rowIndex === win.selected
                                 objectName: "tile"
                                 Layout.fillWidth: true
@@ -841,7 +891,7 @@ ApplicationWindow {
                                 id: toggle
                                 required property var modelData
                                 required property int index
-                                readonly property int rowIndex: win.notes.length + win.tileItems.length + index
+                                readonly property int rowIndex: win.noteRows.length + win.tileItems.length + index
                                 readonly property bool chosen: rowIndex === win.selected
                                 objectName: "switch"
                                 width: 34
@@ -879,7 +929,7 @@ ApplicationWindow {
                             id: player
                             required property var modelData
                             required property int index
-                            readonly property int rowIndex: win.notes.length + win.tileItems.length + win.switches.length + index
+                            readonly property int rowIndex: win.noteRows.length + win.tileItems.length + win.switches.length + index
                             readonly property bool chosen: rowIndex === win.selected
                             objectName: "player"
                             Layout.fillWidth: true
@@ -1700,6 +1750,109 @@ ApplicationWindow {
                             onClicked: Notifications.dismissAll()
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // A group: two or more notifications from one app as one line, its
+    // newest, how many, and a chevron; a click opens it, or closes it.
+    Component {
+        id: groupRow
+
+        Rectangle {
+            id: group
+            property var data_: ({})
+            property var group_: ({ notes: [], app: "", open: false })
+            property int index_: 0
+            objectName: "noteGroup"
+            implicitHeight: groupLayout.implicitHeight + 8
+            radius: Math.min(6, Theme.radius)
+            color: index_ === win.selected ? win.hoverFill : "transparent"
+            border.width: index_ === win.selected ? Theme.shell.hoverBorderWidth : 0
+            border.color: win.hoverBorder
+
+            HoverHandler {
+                onHoveredChanged: if (hovered) { win.selected = group.index_; win.byKeyboard = false }
+            }
+            TapHandler {
+                onTapped: {
+                    win.selected = group.index_
+                    win.pinned = true
+                    win.toggleApp(group.group_.app)
+                }
+            }
+
+            RowLayout {
+                id: groupLayout
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 4
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 8
+
+                Item {
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    Image {
+                        id: groupPicture
+                        anchors.fill: parent
+                        visible: status === Image.Ready
+                        source: group.data_.icon || ""
+                        sourceSize: Qt.size(36, 36)
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                    }
+                    Label {
+                        objectName: "groupGlyph"
+                        anchors.centerIn: parent
+                        visible: !groupPicture.visible
+                        textFormat: Text.PlainText
+                        text: group.data_.glyph || "\uf0f3"
+                        color: Theme.accent
+                        font.pixelSize: 14
+                    }
+                }
+                Label {
+                    textFormat: Text.PlainText
+                    text: group.group_.app
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+                // How many: a small pill.
+                Rectangle {
+                    objectName: "groupCount"
+                    implicitWidth: Math.max(18, count.implicitWidth + 10)
+                    implicitHeight: 16
+                    radius: 8
+                    color: Theme.accent
+                    Label {
+                        id: count
+                        anchors.centerIn: parent
+                        textFormat: Text.PlainText
+                        text: String(group.group_.notes.length)
+                        color: Theme.accentForeground
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: !group.group_.open
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: group.data_.summary || ""
+                    opacity: 0.7
+                    font.pixelSize: 12
+                }
+                Item { Layout.fillWidth: true; visible: group.group_.open }
+                Label {
+                    textFormat: Text.PlainText
+                    text: group.group_.open ? "\uf077" : "\uf078"
+                    opacity: 0.6
+                    font.pixelSize: 10
                 }
             }
         }

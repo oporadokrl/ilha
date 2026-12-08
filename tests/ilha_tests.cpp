@@ -1241,7 +1241,7 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QVERIFY2(both.endsWith("control 0\n") && both.count('\n') == 2, both.constData());
     }
 
-        void theWheelGoesToThePluginThatAsks() {
+    void theWheelGoesToThePluginThatAsks() {
         Island island;
         QVERIFY(island.open());
         const QString heard = island.dir.path() + "/heard";
@@ -1274,7 +1274,46 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QCOMPARE(file.readAll(), QByteArray("music scroll up\nvolume scroll down\n"));
     }
 
-        void iconsOnlyShowAChangeAsABigIconInARing() {
+    void notificationsFromOneAppAreOneLineUntilOpened() {
+        Island island;
+        QVERIFY(island.open());
+        for (const char *text : {"one", "two", "three"})
+            island.notes.notify("Chat", 0, "", text, "", {}, {}, -1);
+        island.notes.notify("Mail", 0, "", "Invoice", "", {}, {}, -1);
+        // A critical one is never in a group.
+        island.notes.notify("Chat", 0, "", "Urgent", "", {}, QVariantMap{{"urgency", QVariant::fromValue<uchar>(2)}}, -1);
+        island.notes.endBanner();
+        QTest::keyClick(island.window, Qt::Key_Space);
+
+        // Chat's three are one line, beside Mail's and the critical one.
+        QTRY_COMPARE(shown(island.window->contentItem(), "noteGroup"), 1);
+        QTRY_COMPARE(shown(island.window->contentItem(), "note"), 2);
+        const QVariantList rows = island.window->property("noteRows").toList();
+        int group = -1;
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i].toMap().value("kind") == "group")
+                group = i;
+        QVERIFY(group >= 0);
+        QCOMPARE(rows[group].toMap().value("notes").toList().size(), 3);
+        // Its icon: the app's, or the bell a note without one shows.
+        auto *glyph = island.find("groupGlyph");
+        QVERIFY(glyph && glyph->isVisible());
+        QCOMPARE(glyph->property("text").toString(), QString(QChar(0xf0f3)));
+
+        // Enter on it opens it: its three under it; again closes it.
+        island.window->setProperty("selected", group);
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_COMPARE(shown(island.window->contentItem(), "note"), 5);
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_COMPARE(shown(island.window->contentItem(), "note"), 2);
+
+        // Delete on it dismisses the three.
+        QTest::keyClick(island.window, Qt::Key_Delete);
+        QTRY_COMPARE(island.notes.list().size(), 2);
+        QTRY_COMPARE(shown(island.window->contentItem(), "noteGroup"), 0);
+    }
+
+    void iconsOnlyShowAChangeAsABigIconInARing() {
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
