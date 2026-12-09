@@ -31,7 +31,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
   <img src="docs/icon-splash.png" alt="Icons only: the charger as a big icon inside a ring, and Bluetooth as a big icon alone">
 </p>
 
-- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, a timer and stopwatch, system updates, and Omarchy's indicators, and its store has switches for Wi-Fi, Bluetooth, the microphone, the night light and screen recording.
+- **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, a timer and stopwatch, system updates, and Omarchy's indicators, and its store has the system's load and temperatures, and switches for Wi-Fi, Bluetooth, the microphone, the night light and screen recording.
 - **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications arrive in full, the island growing to show them, then wait one line each, opening in full under the pointer, with their pictures, actions, and Do Not Disturb; several from one app are one line until opened.
 - **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, a day clicked lists its own, and a bar under it adds one in plain words ("dentista sexta às 15h"), the weather the next five days, the agents every limit and a choice of default agent, the timer its lengths.
 - **A player.** The song playing is a card with its cover, a bar to click to go anywhere in it, and buttons to go back, play or pause, and skip; the wheel over the closed island turns the volume, or skips while a song plays.
@@ -188,7 +188,7 @@ A bash plugin that reads clicks in a background loop has to pass stdin along by 
 
 The folder is watched, so a plugin you add, edit, or delete is started, restarted, or stopped at once. A plugin that fails is shown with the last line it wrote to stderr. Each plugin runs in its own process group, which is stopped with the island.
 
-Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`. `timer` and `screen-record` tick once a second, and only while something runs, to count it.
+Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`. `timer` and `screen-record` tick once a second, and only while something runs, to count it. From the store, `system` and `temperature` read the kernel's own files every 5 seconds, starting nothing to do so.
 
 ### The examples
 
@@ -214,6 +214,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 | `bluetooth` (store) | A switch for Bluetooth, when there is an adapter; big for a moment when it is turned on or off | Turn it on or off |
 | `wifi` (store) | A switch for the Wi-Fi radio, with the network it is on; big for a moment when it is turned on or off | Turn it on or off |
 | `system` (store) | How busy the processor is, and the memory in use | Memory, swap, load and uptime, and open btop |
+| `temperature` (store) | The processor's temperature, yellow when warm, red and in front when hot | Every sensor (graphics, SSD, Wi-Fi, memory, disks) and the fans |
 
 ## What it costs
 

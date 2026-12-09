@@ -212,6 +212,21 @@
       "size": 3126
     },
     {
+      "id": "temperature",
+      "icon": "",
+      "file": "store/plugins/temperature",
+      "name": {
+        "en": "Temperature",
+        "pt-BR": "Temperatura"
+      },
+      "description": {
+        "en": "The processor's temperature, red and in front when hot; click it for every sensor and the fans.",
+        "pt-BR": "A temperatura do processador, em vermelho e na frente quando esquenta; clique para ver todos os sensores e as ventoinhas."
+      },
+      "sha256": "56b770667635f4e43a7b6788b4eb04d98fe9b4b16aef75f40a06bfb91e363296",
+      "size": 5503
+    },
+    {
       "id": "screen-record",
       "icon": "󰻂",
       "file": "store/plugins/screen-record",
