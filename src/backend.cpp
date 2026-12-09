@@ -299,6 +299,10 @@ void Backend::apply(Plugin &plugin, const QByteArray &line) {
         plugin.flash = nullptr;
     }
 
+    // Its field asked to be emptied, as after what was sent was done.
+    if (state.value("input").toMap().value("clear").toBool())
+        ++plugin.clears;
+
     const QString id = plugin.id;
     if (const double seconds = state.value("timeout").toDouble(); seconds > 0 && visible(plugin)) {
         // Gone after a while, as a volume change is; until then it is in front.
@@ -454,6 +458,22 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["elapsed"] = std::clamp(plugin.state.value("elapsed").toDouble(), 0.0, 1e7);
     item["running"] = plugin.state.value("running").toBool();
     item["stated"] = double(plugin.stated);
+    // A field at the foot of its panel: its hint, and a note under it (what
+    // the plugin made of the text, or how sending it went, red for an error).
+    // A plain string is the hint alone.
+    const QVariant input = plugin.state.value("input");
+    if (input.typeId() == QMetaType::QString && !input.toString().isEmpty()) {
+        item["input"] = QVariantMap{{"hint", input.toString().left(100)}, {"note", QString()}, {"error", false},
+                                    {"clears", plugin.clears}};
+    } else if (input.typeId() == QMetaType::QVariantMap) {
+        const QVariantMap given = input.toMap();
+        item["input"] = QVariantMap{{"hint", given.value("hint").toString().left(100)},
+                                    {"note", given.value("note").toString().left(200)},
+                                    {"error", given.value("error").toBool()},
+                                    {"clears", plugin.clears}};
+    } else {
+        item["input"] = QVariantMap();
+    }
     // The button at the foot of its panel that clicks the plugin itself.
     item["action"] = plugin.state.value("action").toString().left(40);
     const QVariant progress = plugin.state.value("progress");
@@ -536,6 +556,30 @@ void Backend::activateRow(const QString &id, int row) {
         return;
     // "click 2": the third row of its panel.
     it->process->write("click " + QByteArray::number(row) + "\n");
+}
+
+// One line, whatever was pasted, and not too long.
+static QByteArray oneLine(const QString &text) {
+    QString line = text.left(300);
+    for (QChar &c : line)
+        if (c.category() == QChar::Other_Control || c == QChar::LineSeparator || c == QChar::ParagraphSeparator)
+            c = ' ';
+    return line.trimmed().toUtf8();
+}
+
+void Backend::type(const QString &id, const QString &text) {
+    auto it = m_plugins.find(id);
+    if (it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    it->process->write("type " + oneLine(text) + "\n");
+}
+
+void Backend::enter(const QString &id, const QString &text) {
+    auto it = m_plugins.find(id);
+    const QByteArray line = oneLine(text);
+    if (line.isEmpty() || it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+        return;
+    it->process->write("enter " + line + "\n");
 }
 
 void Backend::activateDayRow(const QString &id, const QString &day, int row) {

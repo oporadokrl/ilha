@@ -395,6 +395,65 @@ private slots:
         QTRY_COMPARE(textOf(backend, "echo"), QString("got click 2026-12-12 2"));
     }
 
+    void aPanelFieldSendsWhatIsWritten() {
+        Island island;
+        const QString heard = island.dir.path() + "/heard";
+        plugin(island.plugins(), "clock",
+               QStringLiteral("say() { printf '%s\\n' \"{\\\"text\\\": \\\"12:00\\\", \\\"priority\\\": 50, \\\"panel\\\": \\\"month\\\", "
+                              "\\\"input\\\": {\\\"hint\\\": \\\"New event\\\", \\\"note\\\": \\\"$1\\\", \\\"clear\\\": $2}}\"; }\n"
+                              "say '' false\n"
+                              "while read -r line; do echo \"$line\" >> %1; "
+                              "case $line in enter*) say done true ;; type*) say typed false ;; esac; done").arg(heard).toUtf8());
+        island.backend.reload();
+        QTRY_COMPARE(textOf(island.backend, "clock"), QString("12:00"));
+        QVERIFY(island.open());
+        QTest::keyClick(island.window, Qt::Key_Space);
+        island.window->setProperty("selected", 0);
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_VERIFY(island.find("month"));
+        auto *field = island.find("inputField");
+        QVERIFY(field);
+        QTRY_VERIFY(field->isVisible());
+        QCOMPARE(island.find("inputHint")->property("text").toString(), QString("New event"));
+        QTest::qWait(1500); // the island done growing
+        QTest::mouseClick(island.window, Qt::LeftButton, {},
+                          field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+        QTRY_VERIFY(field->hasActiveFocus());
+        // Letters that are shortcuts elsewhere, and a space, are written.
+        for (const char c : QByteArray("Sushi com Carla sexta"))
+            QTest::keyClick(island.window, c);
+        QCOMPARE(field->property("text").toString(), QString("Sushi com Carla sexta"));
+        QCOMPARE(island.window->property("settingsOpen").toBool(), false);
+        QTRY_VERIFY(lines(heard) >= 1);
+        QTRY_COMPARE(island.find("inputNote")->property("text").toString(), QString("typed"));
+        // Backspace takes a letter back, and the panel stays.
+        QTest::keyClick(island.window, Qt::Key_Backspace);
+        QCOMPARE(field->property("text").toString(), QString("Sushi com Carla sext"));
+        QCOMPARE(island.window->property("panelId").toString(), QString("clock"));
+        QTest::keyClick(island.window, 'a');
+        // Enter sends it, and the plugin empties the field.
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_COMPARE(field->property("text").toString(), QString());
+        QTRY_COMPARE(island.find("inputNote")->property("text").toString(), QString("done"));
+        QFile file(heard);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString all = QString::fromUtf8(file.readAll());
+        QVERIFY2(all.contains("type Sushi com Carla sexta\n"), qPrintable(all));
+        QVERIFY2(all.endsWith("enter Sushi com Carla sexta\n"), qPrintable(all));
+        // The panel stays open through all of it.
+        QCOMPARE(island.window->property("panelId").toString(), QString("clock"));
+        // Escape empties the field, then leaves it, then closes the panel.
+        QTest::keyClick(island.window, 'x');
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QCOMPARE(field->property("text").toString(), QString());
+        QVERIFY(field->hasActiveFocus());
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QVERIFY(!field->hasActiveFocus());
+        QCOMPARE(island.window->property("panelId").toString(), QString("clock"));
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QTRY_COMPARE(island.window->property("panelId").toString(), QString());
+    }
+
     void clickingADayListsItsOwnEvents() {
         Island island;
         const QString today = QDate::currentDate().toString("yyyy-MM-dd");

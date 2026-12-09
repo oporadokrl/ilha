@@ -18,7 +18,7 @@
 // A plugin is any executable in the plugins folder. It runs for as long as
 // the island does, and prints one line on stdout whenever its status changes:
 // a JSON object (text, icon, detail, progress, urgent, priority, color,
-// timeout, flash, splash, always, switch, on, panel, marks, days, action), or plain text. An empty line or an empty text hides it.
+// timeout, flash, splash, always, switch, on, panel, marks, days, input, action), or plain text. An empty line or an empty text hides it.
 // Clicking it writes "click" to its stdin. Nothing here polls: plugins wait
 // on their own events, and the folder is watched for plugins coming and going.
 //
@@ -48,6 +48,10 @@ public:
     Q_INVOKABLE void activate(const QString &id);
     // A row of its panel that asked for clicks.
     Q_INVOKABLE void activateRow(const QString &id, int row);
+    // The field at the foot of its panel ("input"): "type TEXT" as it is
+    // written, "enter TEXT" when it is sent.
+    Q_INVOKABLE void type(const QString &id, const QString &text);
+    Q_INVOKABLE void enter(const QString &id, const QString &text);
     // A row of a day's list under its month: "click YYYY-MM-DD N".
     Q_INVOKABLE void activateDayRow(const QString &id, const QString &day, int row);
     // A button of its card of controls.
@@ -95,6 +99,7 @@ private:
         QTimer *flash = nullptr;
         qint64 order = 0; // when it last asked to be seen, for ties
         qint64 stated = 0; // when its last status arrived, in ms since the epoch
+        int clears = 0; // how many times it asked to empty its panel's field
     };
 
     void scan();

@@ -45,6 +45,8 @@ ApplicationWindow {
     // The day clicked in the month ("YYYY-MM-DD"), whose own rows show
     // under it in place of the ones ahead; "" for none.
     property string monthDay: ""
+    // Writing in a panel's field: the keys are its, not the island's.
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.objectName === "inputField"
     readonly property var panelItem: panelId === "" || banner !== null
         ? null : (items.find(item => item.id === panelId) || null)
 
@@ -327,38 +329,43 @@ ApplicationWindow {
                   Math.max(island.height, island.targetHeight))
     onInputRectChanged: Surface.setInputRegion(win, inputRect)
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
-    Shortcut { sequence: "Down"; onActivated: win.select(win.step(1)) }
-    Shortcut { sequence: "Up"; onActivated: win.select(win.step(-1)) }
+    Shortcut { enabled: !win.typing; sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { enabled: !win.typing; sequence: "Q"; onActivated: Qt.quit() }
+    Shortcut { enabled: !win.typing; sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
+    Shortcut { enabled: !win.typing; sequence: "Down"; onActivated: win.select(win.step(1)) }
+    Shortcut { enabled: !win.typing; sequence: "Up"; onActivated: win.select(win.step(-1)) }
     Shortcut {
+        enabled: !win.typing
         sequence: "Right"
         onActivated: win.panelItem !== null ? win.monthOffset += (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 0 : 1)
             : win.select(win.rightToLeft ? -1 : 1)
     }
     Shortcut {
+        enabled: !win.typing
         sequence: "Left"
         onActivated: win.panelItem !== null ? win.monthOffset -= (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 1 : 0)
             : win.select(win.rightToLeft ? 1 : -1)
     }
-    Shortcut { sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
+    Shortcut { enabled: !win.typing; sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
     Shortcut {
+        enabled: !win.typing
         sequences: ["Delete", "Backspace"]
         onActivated: !win.overview ? win.closePanel() : win.dismissSelected()
     }
-    Shortcut { sequence: "C"; onActivated: Notifications.dismissAll() }
-    Shortcut { sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
-    Shortcut { sequence: "Escape"; onActivated: win.back() }
-    Shortcut { sequence: "O"; onActivated: Backend.openPluginDirectory() }
-    Shortcut { sequence: "R"; onActivated: Backend.reload() }
+    Shortcut { enabled: !win.typing; sequence: "C"; onActivated: Notifications.dismissAll() }
+    Shortcut { enabled: !win.typing; sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
+    Shortcut { enabled: !win.typing; sequence: "Escape"; onActivated: win.back() }
+    Shortcut { enabled: !win.typing; sequence: "O"; onActivated: Backend.openPluginDirectory() }
+    Shortcut { enabled: !win.typing; sequence: "R"; onActivated: Backend.reload() }
     Shortcut {
+        enabled: !win.typing
         sequence: "P"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true; win.openStore() }
     }
     Shortcut {
+        enabled: !win.typing
         sequence: "S"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true }
     }
@@ -1143,6 +1150,117 @@ ApplicationWindow {
                             sourceComponent: rowsPanel
                             Binding { target: panelRows.item; property: "item_"; value: win.panelItem; when: panelRows.item !== null }
                             Binding { target: panelRows.item; property: "day_"; value: win.monthDay; when: panelRows.item !== null }
+                        }
+
+                        // A field at the foot of the panel, when the plugin
+                        // asks for one: what is written goes to it as it is
+                        // written, and Enter or the button sends it.
+                        ColumnLayout {
+                            id: panelInput
+                            objectName: "panelInput"
+                            readonly property var input: win.panelItem !== null && win.panelItem.input ? win.panelItem.input : ({})
+                            visible: (input.hint || "") !== ""
+                            Layout.fillWidth: true
+                            Layout.topMargin: 6
+                            spacing: 4
+
+                            readonly property int clears: input.clears || 0
+                            onClearsChanged: inputField.clear()
+                            Connections {
+                                target: win
+                                function onPanelIdChanged() { inputField.clear() }
+                            }
+                            function send(): void {
+                                if (inputField.text.trim() === "" || win.panelItem === null)
+                                    return
+                                Backend.enter(win.panelItem.id, inputField.text)
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 36
+                                radius: Math.min(18, Theme.radius)
+                                color: win.hoverFill
+                                border.color: inputField.activeFocus ? Theme.accent : "transparent"
+                                border.width: 1
+                                // The scrolling panel around it keeps the press:
+                                // a tap anywhere on the bar writes in it.
+                                TapHandler { onTapped: inputField.forceActiveFocus() }
+                                HoverHandler { cursorShape: Qt.IBeamCursor }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 4
+                                    spacing: 4
+                                    TextField {
+                                        id: inputField
+                                        objectName: "inputField"
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        background: null
+                                        padding: 0
+                                        topPadding: 0
+                                        bottomPadding: 0
+                                        topInset: 0
+                                        bottomInset: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        font.pixelSize: 13
+                                        color: Theme.foreground
+                                        // Its own hint: Material's floats above
+                                        // the text once there is some.
+                                        Label {
+                                            objectName: "inputHint"
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: inputField.text === ""
+                                            textFormat: Text.PlainText
+                                            text: panelInput.input.hint || ""
+                                            font.pixelSize: 13
+                                            opacity: 0.45
+                                        }
+                                        maximumLength: 300
+                                        selectByMouse: true
+                                        onTextEdited: typing.restart()
+                                        onAccepted: panelInput.send()
+                                        // Escape empties it, then leaves it.
+                                        Keys.onEscapePressed: {
+                                            if (text !== "") clear()
+                                            else win.contentItem.forceActiveFocus()
+                                        }
+                                        Timer {
+                                            id: typing
+                                            interval: 250
+                                            onTriggered: if (win.panelItem !== null) Backend.type(win.panelItem.id, inputField.text)
+                                        }
+                                    }
+                                    ToolButton {
+                                        objectName: "inputSend"
+                                        focusPolicy: Qt.NoFocus
+                                        Material.roundedScale: Theme.radius
+                                        implicitWidth: 30
+                                        implicitHeight: 30
+                                        enabled: inputField.text.trim() !== ""
+                                        text: "\udb80\udf11"
+                                        font.pixelSize: 16
+                                        Material.foreground: Theme.accent
+                                        onClicked: panelInput.send()
+                                    }
+                                }
+                            }
+                            Label {
+                                objectName: "inputNote"
+                                visible: text !== ""
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 12
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                                text: panelInput.input.note || ""
+                                color: panelInput.input.error ? Theme.colors.red : Theme.foreground
+                                opacity: panelInput.input.error ? 1 : 0.6
+                                font.pixelSize: 11
+                            }
                         }
 
                         Button {
