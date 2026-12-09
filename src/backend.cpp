@@ -405,7 +405,13 @@ static QVariantMap panelOf(const QVariantMap &state) {
         for (const QVariant &mark : state.value("marks").toList())
             if (day.match(mark.toString()).hasMatch() && marks.size() < 400)
                 marks << mark.toString();
-        return {{"kind", "month"}, {"marks", marks}, {"rows", rowsOf(state.value("rows"))}};
+        // A day's own rows, shown under the month while that day is chosen.
+        QVariantMap days;
+        const QVariantMap given = state.value("days").toMap();
+        for (auto it = given.cbegin(); it != given.cend() && days.size() < 400; ++it)
+            if (day.match(it.key()).hasMatch())
+                days.insert(it.key(), rowsOf(it.value()));
+        return {{"kind", "month"}, {"marks", marks}, {"rows", rowsOf(state.value("rows"))}, {"days", days}};
     }
     if (panel.typeId() != QMetaType::QVariantList)
         return {};
@@ -530,6 +536,16 @@ void Backend::activateRow(const QString &id, int row) {
         return;
     // "click 2": the third row of its panel.
     it->process->write("click " + QByteArray::number(row) + "\n");
+}
+
+void Backend::activateDayRow(const QString &id, const QString &day, int row) {
+    static const QRegularExpression date("^\\d{4}-\\d{2}-\\d{2}$");
+    auto it = m_plugins.find(id);
+    if (row < 0 || !date.match(day).hasMatch() || it == m_plugins.end() || !it->process
+        || it->process->state() != QProcess::Running)
+        return;
+    // "click 2026-12-11 0": the first row of that day.
+    it->process->write("click " + day.toLatin1() + " " + QByteArray::number(row) + "\n");
 }
 
 void Backend::control(const QString &id, int index) {

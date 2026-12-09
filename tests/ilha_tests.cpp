@@ -382,6 +382,86 @@ private slots:
         backend.activateRow("echo", -1); // Nothing for a row that can't be.
     }
 
+    void aDayRowClickReachesThePlugin() {
+        QTemporaryDir dir;
+        plugin(dir.path(), "echo", R"(echo ready; while read -r line; do echo "got $line"; done)");
+        Backend backend(dir.path(), false);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("ready"));
+        backend.activateDayRow("echo", "2026-12-11", 1);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("got click 2026-12-11 1"));
+        // Nothing for a day that isn't a date.
+        backend.activateDayRow("echo", "tomorrow; rm", 0);
+        backend.activateDayRow("echo", "2026-12-12", 2);
+        QTRY_COMPARE(textOf(backend, "echo"), QString("got click 2026-12-12 2"));
+    }
+
+    void clickingADayListsItsOwnEvents() {
+        Island island;
+        const QString today = QDate::currentDate().toString("yyyy-MM-dd");
+        QJsonObject days{{today, QJsonArray{QJsonObject{{"text", "Lunch"}, {"detail", "12:00"}, {"click", true}},
+                                            QJsonObject{{"text", "Gym"}}}},
+                         {"no-date", QJsonArray{QJsonObject{{"text", "never"}}}}};
+        island.backend.push("clock", QJsonDocument(QJsonObject{{"text", "12:00"}, {"priority", 50}, {"panel", "month"},
+                                                               {"marks", QJsonArray{today}},
+                                                               {"rows", QJsonArray{QJsonObject{{"text", "Ahead"}}}},
+                                                               {"days", days}})
+                                         .toJson(QJsonDocument::Compact));
+        const QVariantMap panel = island.backend.items().first().toMap().value("panel").toMap();
+        QCOMPARE(panel.value("days").toMap().keys(), QStringList({today}));
+        QVERIFY(island.open());
+        QTest::keyClick(island.window, Qt::Key_Space);
+        island.window->setProperty("selected", 0);
+        QTest::keyClick(island.window, Qt::Key_Return);
+        QTRY_VERIFY(island.find("month"));
+        // The events ahead, before a day is chosen.
+        QTRY_COMPARE(shown(island.window->contentItem(), "panelRow"), 1);
+        QCOMPARE(shown(island.window->contentItem(), "dayName"), 0);
+
+        QList<QQuickItem *> cells;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *from) {
+            for (auto *child : from->childItems()) {
+                if (child->objectName() == "monthDay" && child->isVisible())
+                    cells << child;
+                walk(child);
+            }
+        };
+        walk(island.window->contentItem());
+        QVERIFY(cells.size() >= 35);
+        QQuickItem *todayCell = nullptr, *otherCell = nullptr;
+        for (auto *cell : cells) {
+            if (cell->property("today").toBool())
+                todayCell = cell;
+            else if (cell->property("inMonth").toBool() && !otherCell)
+                otherCell = cell;
+        }
+        QVERIFY(todayCell && otherCell);
+        auto click = [&](QQuickItem *cell) {
+            QTest::mouseClick(island.window, Qt::LeftButton, {},
+                              cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+        };
+
+        // A day with events: its name, then its own rows.
+        click(todayCell);
+        QTRY_COMPARE(island.window->property("monthDay").toString(), today);
+        QTRY_COMPARE(shown(island.window->contentItem(), "panelRow"), 2);
+        QCOMPARE(shown(island.window->contentItem(), "dayName"), 1);
+        QCOMPARE(shown(island.window->contentItem(), "dayEmpty"), 0);
+        // A day without: says so.
+        click(otherCell);
+        QTRY_COMPARE(shown(island.window->contentItem(), "dayEmpty"), 1);
+        QCOMPARE(shown(island.window->contentItem(), "panelRow"), 0);
+        // The same day again goes back to the events ahead.
+        click(otherCell);
+        QTRY_COMPARE(island.window->property("monthDay").toString(), QString());
+        QTRY_COMPARE(shown(island.window->contentItem(), "panelRow"), 1);
+        // Closing the panel forgets the day.
+        click(todayCell);
+        QTRY_COMPARE(island.window->property("monthDay").toString(), today);
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QTRY_COMPARE(island.window->property("monthDay").toString(), QString());
+    }
+
     void controlsReachThePlugin() {
         QTemporaryDir dir;
         plugin(dir.path(), "echo", R"(echo ready; while read -r line; do echo "got $line"; done)");

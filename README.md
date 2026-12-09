@@ -33,7 +33,7 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 
 - **Plugins in any language.** A plugin is an executable that prints a line of JSON whenever its status changes. Ilha comes with a clock, calendar, weather, battery, volume, brightness, music, coding-agent limits, a timer and stopwatch, system updates, and Omarchy's indicators, and its store has switches for Wi-Fi, Bluetooth, the microphone, the night light and screen recording.
 - **The desktop's notification center.** Ilha is a full `org.freedesktop.Notifications` daemon. Notifications arrive in full, the island growing to show them, then wait one line each, opening in full under the pointer, with their pictures, actions, and Do Not Disturb; several from one app are one line until opened.
-- **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, the weather the next five days, the agents every limit and a choice of default agent, the timer its lengths.
+- **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, and a day clicked lists its own, the weather the next five days, the agents every limit and a choice of default agent, the timer its lengths.
 - **A player.** The song playing is a card with its cover, a bar to click to go anywhere in it, and buttons to go back, play or pause, and skip; the wheel over the closed island turns the volume, or skips while a song plays.
 - **Live activities.** A timer, the stopwatch, or a screen recording counts beside the time in the closed island; the charger, the volume, the brightness, and switches such as Bluetooth, Wi-Fi and the microphone go big for a moment, as a phone's island does.
 - **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
@@ -165,7 +165,7 @@ done
 | `timeout` | Gone after this many seconds, and in front until then, as a volume change is. |
 | `splash` | The whole island, big, for a moment (`true`, or seconds up to 15). As an object, `{"icon", "text", "detail", "color", "seconds"}` shows its own look, while the tile keeps the plugin's. |
 | `panel` | What opens when its tile is clicked: `"month"`, or a list of up to twelve rows, `[{"icon", "text", "detail", "click"}]`. |
-| `marks`, `rows` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), and rows to list under the month. |
+| `marks`, `rows`, `days` | Beside `"panel": "month"`: the days to mark with a dot (`YYYY-MM-DD`), rows to list under the month, and each day's own rows (`{"YYYY-MM-DD": [rows]}`), listed under it in their place while that day is clicked. |
 | `action` | A button at the foot of its panel. |
 | `controls` | Up to five buttons, `[{"icon", "text"}]`, the text as a tooltip: shows it as a wide card at the foot of the open island, with its text, detail and buttons, rather than as a tile. |
 | `image` | A picture of its own on its card, such as a song's cover: a local file (a path or `file://`), never under `/proc`, `/sys`, `/dev` or `/run`. |
@@ -178,7 +178,7 @@ A line that isn't JSON is shown as plain text.
 
 Clicks reach the plugin on its stdin:
 - Clicking a tile without a panel, or a panel's `action` button, writes `click`.
-- A panel row with `"click": true` writes `click N`, counting from 0.
+- A panel row with `"click": true` writes `click N`, counting from 0; a row of a day clicked in a month writes `click YYYY-MM-DD N`.
 - A button of its `controls` writes `control N`, counting from 0.
 - A click on its card's time bar writes `seek S`, the second to go to.
 
@@ -192,7 +192,7 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 
 | Plugin | What it shows | Click |
 |--------|---------------|-------|
-| `clock` | The date and time | The month, with the next events from `omarchy-calendar-sync` |
+| `clock` | The date and time | The month, with the next events from `omarchy-calendar-sync`, and each day's own when it is clicked |
 | `calendar` | An event about to start (counting down from 15 minutes) or on now; its reminders, as notifications | Join the meeting |
 | `weather` | The weather where Omarchy's weather is set, from Open-Meteo | The next five days |
 | `battery` | The charge; big and green when the charger goes in, an unplugged plug when it comes out; yellow while power saving is on | Turn power saving on or off |

@@ -42,6 +42,9 @@ ApplicationWindow {
     // the month panel shows, counted from this one.
     property string panelId: ""
     property int monthOffset: 0
+    // The day clicked in the month ("YYYY-MM-DD"), whose own rows show
+    // under it in place of the ones ahead; "" for none.
+    property string monthDay: ""
     readonly property var panelItem: panelId === "" || banner !== null
         ? null : (items.find(item => item.id === panelId) || null)
 
@@ -176,6 +179,7 @@ ApplicationWindow {
     function openTile(item: var): void {
         if (item.panel && item.panel.kind) {
             monthOffset = 0
+            monthDay = ""
             panelId = item.id
             pinned = true
         } else {
@@ -184,7 +188,7 @@ ApplicationWindow {
             Backend.activate(item.id)
         }
     }
-    function closePanel() { panelId = ""; settingsOpen = false; storeOpen = false }
+    function closePanel() { panelId = ""; monthDay = ""; settingsOpen = false; storeOpen = false }
     function back() {
         if (choosing) { alertTime.popup.close(); edgePressure.popup.close(); animationTime.popup.close() }
         else if (splashing) Backend.endSplash()
@@ -212,6 +216,7 @@ ApplicationWindow {
         settingsOpen = false
         storeOpen = false
         monthOffset = 0
+        monthDay = ""
         selected = 0
         byKeyboard = false
     }
@@ -1128,14 +1133,16 @@ ApplicationWindow {
                                 : win.panelItem.panel.kind === "month" ? monthPanel : rowsPanel
                             Binding { target: panelBody.item; property: "item_"; value: win.panelItem; when: panelBody.item !== null }
                         }
-                        // Under a month, its rows: the events ahead.
+                        // Under a month, its rows: the events ahead, or the
+                        // chosen day's.
                         Loader {
                             id: panelRows
                             Layout.fillWidth: true
                             active: win.panelItem !== null && win.panelItem.panel.kind === "month"
-                                && (win.panelItem.panel.rows || []).length > 0
+                                && (win.monthDay !== "" || (win.panelItem.panel.rows || []).length > 0)
                             sourceComponent: rowsPanel
                             Binding { target: panelRows.item; property: "item_"; value: win.panelItem; when: panelRows.item !== null }
+                            Binding { target: panelRows.item; property: "day_"; value: win.monthDay; when: panelRows.item !== null }
                         }
 
                         Button {
@@ -2115,12 +2122,26 @@ ApplicationWindow {
                         Layout.preferredWidth: 1
                         Layout.preferredHeight: 30
 
+                        readonly property bool chosen: month.key(day) === win.monthDay
+                        objectName: "monthDay"
+
                         Rectangle {
                             anchors.centerIn: parent
                             width: 28
                             height: 28
                             radius: 14
-                            color: cell.today ? Theme.accent : "transparent"
+                            color: cell.today ? Theme.accent : dayHover.hovered ? win.hoverFill : "transparent"
+                            border.color: Theme.accent
+                            border.width: cell.chosen && !cell.today ? 1.5 : 0
+                        }
+                        HoverHandler { id: dayHover; cursorShape: Qt.PointingHandCursor }
+                        // A day shows its own events under the month; the
+                        // same day again goes back to the ones ahead.
+                        TapHandler {
+                            onTapped: {
+                                const key = month.key(cell.day)
+                                win.monthDay = win.monthDay === key ? "" : key
+                            }
                         }
                         Label {
                             anchors.centerIn: parent
@@ -2156,13 +2177,50 @@ ApplicationWindow {
         ColumnLayout {
             id: rowsBody
             property var item_: ({})
+            // Under a month, the day chosen: its own rows, under its name.
+            property string day_: ""
+            readonly property var rows: day_ !== ""
+                ? ((item_ && item_.panel && item_.panel.days && item_.panel.days[day_]) || [])
+                : ((item_ && item_.panel && item_.panel.rows) || [])
             objectName: "rows"
             spacing: 2
 
+            function dayName(key: string, language: string): string {
+                const parts = key.split("-")
+                const day = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+                const name = day.toLocaleDateString(Qt.locale(), "dddd, d MMMM")
+                return name.charAt(0).toLocaleUpperCase() + name.slice(1)
+            }
+
+            Label {
+                objectName: "dayName"
+                visible: rowsBody.day_ !== ""
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                Layout.leftMargin: 8
+                textFormat: Text.PlainText
+                text: rowsBody.day_ !== "" ? rowsBody.dayName(rowsBody.day_, Translator.language) : ""
+                font.pixelSize: 12
+                font.bold: true
+                opacity: 0.7
+            }
+            Label {
+                objectName: "dayEmpty"
+                visible: rowsBody.day_ !== "" && rowsBody.rows.length === 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.bottomMargin: 6
+                textFormat: Text.PlainText
+                text: qsTr("Nothing on this day")
+                opacity: 0.5
+                font.pixelSize: 12
+            }
+
             Repeater {
-                model: (rowsBody.item_ && rowsBody.item_.panel && rowsBody.item_.panel.rows) || []
+                model: rowsBody.rows
                 delegate: Rectangle {
                     id: panelRow
+                    objectName: "panelRow"
                     required property var modelData
                     required property int index
                     Layout.fillWidth: true
@@ -2176,7 +2234,9 @@ ApplicationWindow {
                     }
                     TapHandler {
                         enabled: panelRow.modelData.clickable
-                        onTapped: Backend.activateRow(rowsBody.item_.id, panelRow.index)
+                        onTapped: rowsBody.day_ !== ""
+                            ? Backend.activateDayRow(rowsBody.item_.id, rowsBody.day_, panelRow.index)
+                            : Backend.activateRow(rowsBody.item_.id, panelRow.index)
                     }
 
                     RowLayout {
