@@ -234,6 +234,8 @@ int main(int argc, char *argv[]) {
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         Surface::attach(window);
         window->show();
+        if (!looking)
+            surface.keepOnTop(window);
         QObject::connect(&backend, &Backend::showRequested, window, [window] {
             QMetaObject::invokeMethod(window, "expand");
         });

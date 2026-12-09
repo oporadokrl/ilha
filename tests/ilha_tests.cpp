@@ -382,6 +382,21 @@ private slots:
         backend.activateRow("echo", -1); // Nothing for a row that can't be.
     }
 
+    void aSurfaceOverTheIslandIsSeen() {
+        // As the bar comes back over it after the shell restarts.
+        const QByteArray over = R"({"eDP-1": {"levels": {"0": [{"namespace": "wallpaper"}],
+            "2": [{"namespace": "ilha"}, {"namespace": "omarchy-bar"}]}}})";
+        QVERIFY(Surface::covered(over, "ilha"));
+        const QByteArray under = R"({"eDP-1": {"levels": {"2": [{"namespace": "omarchy-bar"}, {"namespace": "ilha"}],
+            "3": [{"namespace": "launcher"}]}}})";
+        QVERIFY(!Surface::covered(under, "ilha"));
+        // Another monitor's top layer is another stack.
+        const QByteArray apart = R"({"DP-1": {"levels": {"2": [{"namespace": "ilha"}]}},
+            "eDP-1": {"levels": {"2": [{"namespace": "omarchy-bar"}]}}})";
+        QVERIFY(!Surface::covered(apart, "ilha"));
+        QVERIFY(!Surface::covered("not json", "ilha"));
+    }
+
     void aDayRowClickReachesThePlugin() {
         QTemporaryDir dir;
         plugin(dir.path(), "echo", R"(echo ready; while read -r line; do echo "got $line"; done)");

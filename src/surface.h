@@ -1,7 +1,11 @@
 #pragma once
 
+#include <QLocalSocket>
 #include <QObject>
+#include <QPointer>
+#include <QProcess>
 #include <QRectF>
+#include <QTimer>
 
 class QWindow;
 
@@ -26,4 +30,22 @@ public:
     // Hyprland's focus following the mouse, a pointer passing over the bar
     // would otherwise take the keyboard from the window being typed in.
     Q_INVOKABLE void setKeyboard(QWindow *window, bool on);
+
+    // On Hyprland, keeps the island over the bar. Surfaces in one layer stack
+    // in the order they were made, so a bar made again (the shell restarted)
+    // covers the island and takes its pointer: when another layer opens, the
+    // island looks, and if anything sits over it in its layer, it is made
+    // again on top.
+    void keepOnTop(QWindow *window);
+
+    // Whether `hyprctl layers -j` puts another surface over `name` in the
+    // top layer, on the monitor `name` is on.
+    static bool covered(const QByteArray &layers, const QString &name);
+
+private:
+    QPointer<QWindow> m_window;
+    QLocalSocket m_events;
+    QTimer m_settle;
+    QTimer m_reconnect;
+    QProcess m_layers;
 };
