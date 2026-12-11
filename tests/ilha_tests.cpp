@@ -382,6 +382,25 @@ private slots:
         backend.activateRow("echo", -1); // Nothing for a row that can't be.
     }
 
+    void aSecondNotificationTakesTheSameCard() {
+        Island island;
+        QVERIFY(island.open());
+        island.notes.notify("Chat", 0, "", "First", "The first one, arriving", {}, {}, -1);
+        QTRY_VERIFY(island.find("bannerRow") && island.find("bannerRow")->isVisible());
+        auto *bannerRow = island.find("bannerRow");
+        QTRY_VERIFY(bannerRow->property("item").value<QQuickItem *>() != nullptr);
+        QPointer<QQuickItem> card = bannerRow->property("item").value<QQuickItem *>();
+        QTRY_COMPARE(card->property("data_").toMap().value("summary").toString(), QString("First"));
+        // Another before the first is gone: the same card, filled again.
+        island.notes.notify("Chat", 0, "", "Second", "The second one, close behind", {}, {}, -1);
+        QTRY_COMPARE(card->property("data_").toMap().value("summary").toString(), QString("Second"));
+        QVERIFY(card);
+        QCOMPARE(bannerRow->property("item").value<QQuickItem *>(), card.data());
+        // Whole at once, not growing from nothing.
+        QVERIFY(card->height() >= card->property("implicitHeight").toReal() - 0.5);
+        QCOMPARE(shown(island.window->contentItem(), "note"), 1);
+    }
+
     void aSurfaceOverTheIslandIsSeen() {
         // As the bar comes back over it after the shell restarts.
         const QByteArray over = R"({"eDP-1": {"levels": {"0": [{"namespace": "wallpaper"}],

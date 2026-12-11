@@ -781,9 +781,24 @@ ApplicationWindow {
                     width: list.width
                     spacing: 2
 
+                    // A notification just arrived, alone: one card that the next
+                    // one only fills again, so a second arriving before the
+                    // first is gone takes its place without the card being
+                    // made anew, growing from nothing.
+                    Loader {
+                        id: bannerRow
+                        objectName: "bannerRow"
+                        Layout.fillWidth: true
+                        active: win.overview && win.banner !== null
+                        sourceComponent: noteRow
+                        Binding { target: bannerRow.item; property: "data_"; value: win.banner || ({}); when: bannerRow.item !== null }
+                        Binding { target: bannerRow.item; property: "index_"; value: 0; when: bannerRow.item !== null }
+                    }
+
                     // The notifications, as cards: they are there to be read.
                     Repeater {
-                        model: !win.overview ? [] : win.rows.filter(row => row.kind === "note" || row.kind === "group")
+                        model: !win.overview || win.banner !== null ? []
+                            : win.rows.filter(row => row.kind === "note" || row.kind === "group")
                         delegate: Loader {
                             id: row
                             required property var modelData
@@ -1998,7 +2013,15 @@ ApplicationWindow {
             readonly property bool open: data_.critical === true || win.banner !== null || noteHover.hovered
                 || (index_ === win.selected && win.byKeyboard)
             implicitHeight: noteLayout.implicitHeight + (open ? 16 : 8)
-            Behavior on implicitHeight { NumberAnimation { duration: 150 * win.motion; easing.type: Easing.OutCubic } }
+            // It eases between one line and whole as it opens and closes; not
+            // as it is first laid out, as when a second notification takes a
+            // banner's place, or it would grow from nothing, cut off.
+            property bool toggled: false
+            onOpenChanged: toggled = true
+            Behavior on implicitHeight {
+                enabled: note.toggled
+                NumberAnimation { duration: 150 * win.motion; easing.type: Easing.OutCubic }
+            }
             clip: true
             radius: Math.min(6, Theme.radius)
             color: index_ === win.selected ? win.hoverFill : "transparent"
