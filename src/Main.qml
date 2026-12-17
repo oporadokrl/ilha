@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Effects
 
 // The island. The window is a clear overlay larger than the island, so the
 // island can grow inside it; only the island itself takes the pointer. Small,
@@ -34,7 +35,10 @@ ApplicationWindow {
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
     readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible
-    readonly property bool expanded: pinned || hoverOpen || lingering.running || banner !== null || choosing
+    readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing
+    // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
+    // listens, writes it down and says where it went, over anything else.
+    readonly property bool voicing: Voice.active
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
     property bool byKeyboard: false
@@ -54,7 +58,7 @@ ApplicationWindow {
     // A plugin that asked for the whole island a moment (the charger going
     // in): big, then small again. Opening the island takes over from it.
     readonly property var splash: Backend.splash
-    readonly property bool splashing: splash.id !== undefined && !expanded
+    readonly property bool splashing: splash.id !== undefined && !expanded && !voicing
     // Icons only, in the settings: the splash as a big icon in a squarer
     // island, inside a ring that fills when it has a meter.
     readonly property bool iconSplashing: splashing && Settings.iconSplash
@@ -64,7 +68,7 @@ ApplicationWindow {
     // volume; a plugin in front a moment, or urgent) or the pointer comes to
     // the top edge where it sits, which brings it down (peek).
     property bool peek: false
-    readonly property bool changing: splashing
+    readonly property bool changing: splashing || voicing
         || (featured.id !== undefined && (featured.urgent || featured.fresh || (featured.error || "") !== ""))
     readonly property bool tucked: Settings.hidden && !expanded && !changing && !peek
     // Hidden with the edge pressure at Never: the pointer at the top edge
@@ -323,7 +327,9 @@ ApplicationWindow {
     // moving away isn't the user dismissing it.
     onActiveChanged: if (!active) pinned = false
     // The keyboard only while it was opened on purpose.
-    onPinnedChanged: Surface.setKeyboard(win, pinned)
+    onPinnedChanged: Surface.setKeyboard(win, pinned || voicing)
+    // Listening, Escape is there to take it back.
+    onVoicingChanged: Surface.setKeyboard(win, pinned || voicing)
 
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
@@ -363,7 +369,7 @@ ApplicationWindow {
     }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "C"; onActivated: Notifications.dismissAll() }
     Shortcut { enabled: !win.typing; sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
-    Shortcut { enabled: !win.typing; sequence: "Escape"; onActivated: win.back() }
+    Shortcut { enabled: !win.typing || win.voicing; sequence: "Escape"; onActivated: win.voicing ? Voice.cancel() : win.back() }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "O"; onActivated: Backend.openPluginDirectory() }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "R"; onActivated: Backend.reload() }
     Shortcut {
@@ -442,6 +448,63 @@ ApplicationWindow {
             HoverHandler { id: edgeHover; enabled: win.edgeReveals }
         }
 
+        // With glass, listening: light going round behind the island, the
+        // colors of the theme, brighter as the voice is louder.
+        Item {
+            id: aura
+            objectName: "voiceAura"
+            anchors.horizontalCenter: island.horizontalCenter
+            y: island.y - 14
+            width: island.width + 28
+            height: island.height + 28
+            opacity: win.voicing && win.glass ? (Voice.state === "listening" ? 0.6 + Voice.level * 0.4 : 0.55) : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 180 * win.motion } }
+            property real angle: 0
+            NumberAnimation on angle {
+                running: aura.visible
+                from: 0; to: 360; loops: Animation.Infinite
+                duration: Voice.state === "transcribing" ? 1600 : 4200
+            }
+            Shape {
+                id: auraShape
+                anchors.fill: parent
+                anchors.margins: 14
+                visible: false
+                layer.enabled: true
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: 0
+                    strokeColor: "transparent"
+                    fillGradient: ConicalGradient {
+                        angle: aura.angle
+                        centerX: auraShape.width / 2
+                        centerY: auraShape.height / 2
+                        GradientStop { position: 0; color: Theme.accent }
+                        GradientStop { position: 0.25; color: Theme.colors.magenta }
+                        GradientStop { position: 0.5; color: Theme.colors.blue }
+                        GradientStop { position: 0.75; color: Theme.colors.cyan }
+                        GradientStop { position: 1; color: Theme.accent }
+                    }
+                    PathRectangle {
+                        width: auraShape.width
+                        height: auraShape.height
+                        radius: Math.min(auraShape.height / 2, island.radius)
+                    }
+                }
+            }
+            MultiEffect {
+                source: auraShape
+                anchors.fill: auraShape
+                autoPaddingEnabled: true
+                blurEnabled: true
+                blur: 1
+                blurMax: 40
+                brightness: 0.1
+                saturation: 0.3
+            }
+        }
+
         Rectangle {
             id: island
             objectName: "island"
@@ -454,9 +517,11 @@ ApplicationWindow {
 
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
-            readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth)
+            readonly property real targetWidth: win.voicing ? 420
+                : win.expanded ? Math.max(440, compactWidth)
                 : win.iconSplashing ? 140 : win.splashing ? 380 : compactWidth
-            readonly property real targetHeight: win.expanded
+            readonly property real targetHeight: win.voicing ? Math.max(88, voiceView.implicitHeight + 24)
+                : win.expanded
                 ? Math.min(win.height, (win.minimalView ? minimalContent.implicitHeight : content.implicitHeight) + 20)
                 : win.iconSplashing ? 140 : win.splashing ? 100 : compactHeight
 
@@ -485,7 +550,7 @@ ApplicationWindow {
             color: win.paint
             border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
             // In the accent color if the settings ask, always but for an alarm.
-            border.color: alarmed ? Theme.colors.red : Settings.accentBorder ? Theme.accent
+            border.color: alarmed && !win.voicing ? Theme.colors.red : Settings.accentBorder || win.voicing ? Theme.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 * win.motion } }
             Behavior on color { ColorAnimation { duration: 200 * win.motion } }
@@ -506,7 +571,7 @@ ApplicationWindow {
             // A spring, as a phone's island moves: growing, quick and a touch
             // past where it is going before it settles; shrinking back to the
             // capsule, softer and slower, easing out with no bounce.
-            readonly property bool growing: win.expanded || win.splashing
+            readonly property bool growing: win.expanded || win.splashing || win.voicing
             readonly property real springStiffness: growing ? 4.5 : 2
             readonly property real springDamping: 0.3
             // The animation time in the settings stretches the spring's own
@@ -538,8 +603,13 @@ ApplicationWindow {
                 }
             }
             TapHandler {
-                enabled: !win.expanded
+                enabled: !win.expanded && !win.voicing
                 onTapped: win.expand()
+            }
+            // Listening, a click sends it now; otherwise it puts it away.
+            TapHandler {
+                enabled: win.voicing
+                onTapped: Voice.state === "listening" ? Voice.finish() : Voice.cancel()
             }
 
             // Small: what matters most, the clock, and an icon for the rest.
@@ -551,7 +621,7 @@ ApplicationWindow {
                 objectName: "compact"
                 anchors.centerIn: parent
                 spacing: 8
-                opacity: win.expanded || win.splashing ? 0 : 1
+                opacity: win.expanded || win.splashing || win.voicing ? 0 : 1
                 scale: win.expanded || win.splashing ? 0.85 : 1
                 visible: opacity > 0
                 // Out: at once, as the island grows. In: a beat after it starts
@@ -751,6 +821,163 @@ ApplicationWindow {
                         running: win.iconSplashing
                         NumberAnimation { from: 0.4; to: 1.12; duration: 260 * win.motion; easing.type: Easing.OutCubic }
                         NumberAnimation { to: 1; duration: 160 * win.motion; easing.type: Easing.InOutQuad }
+                    }
+                }
+            }
+
+            // Speaking to the agent: the voice as it comes, then what was heard.
+            // Without glass, waves; with it, a light that breathes inside.
+            Item {
+                id: voiceView
+                objectName: "voiceView"
+                anchors.fill: parent
+                opacity: win.voicing ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 220 * win.motion; easing.type: Easing.OutCubic } }
+                readonly property bool hearing: Voice.state === "listening" || Voice.state === "transcribing"
+                implicitHeight: hearing ? 64 : said.implicitHeight + 24
+
+                // How much the voice moves them: with the level, listening;
+                // a ripple, writing it down; still, done.
+                property real amplitude: Voice.state === "listening" ? 0.12 + Voice.level * 0.88
+                    : Voice.state === "transcribing" ? 0.1 : 0
+                Behavior on amplitude { NumberAnimation { duration: 110 } }
+
+                Canvas {
+                    id: waves
+                    objectName: "voiceWaves"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 26
+                    anchors.rightMargin: 26
+                    anchors.top: parent.top
+                    height: 56
+                    anchors.topMargin: 8
+                    visible: !win.glass && voiceView.hearing
+                    property real phase: 0
+                    readonly property var strands: [
+                        { color: Theme.accent, frequency: 1.6, speed: 1.0, weight: 1 },
+                        { color: Theme.colors.magenta, frequency: 2.3, speed: -1.3, weight: 0.7 },
+                        { color: Theme.colors.cyan, frequency: 3.1, speed: 1.7, weight: 0.5 }
+                    ]
+                    FrameAnimation {
+                        running: waves.visible
+                        onTriggered: { waves.phase += frameTime * 5; waves.requestPaint() }
+                    }
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        const middle = height / 2;
+                        ctx.lineWidth = 2;
+                        for (const strand of strands) {
+                            ctx.beginPath();
+                            for (let x = 0; x <= width; x += 2) {
+                                const t = x / width;
+                                const envelope = Math.pow(4 * t * (1 - t), 2);
+                                const y = middle + voiceView.amplitude * middle * 0.9 * strand.weight * envelope
+                                    * Math.sin(strand.frequency * t * Math.PI * 2 + phase * strand.speed);
+                                if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                            }
+                            ctx.strokeStyle = strand.color;
+                            ctx.globalAlpha = 0.9 * strand.weight + 0.1;
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // Glass: lights of the theme's colors drifting into each other
+                // inside, blurred, larger as the voice is louder.
+                Item {
+                    id: orb
+                    objectName: "voiceOrb"
+                    anchors.centerIn: waves
+                    width: 300
+                    height: 56
+                    visible: win.glass && voiceView.hearing
+                    property real phase: 0
+                    FrameAnimation {
+                        running: orb.visible
+                        onTriggered: orb.phase += frameTime * (Voice.state === "transcribing" ? 3 : 1.4)
+                    }
+                    Item {
+                        id: lights
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true
+                        Repeater {
+                            model: [
+                                { color: Theme.accent, offset: 0, speed: 1 },
+                                { color: Theme.colors.magenta, offset: 2.1, speed: -1.3 },
+                                { color: Theme.colors.cyan, offset: 4.2, speed: 0.8 }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property real size: lights.height * (0.5 + voiceView.amplitude * 0.5)
+                                width: size * 1.8
+                                height: size
+                                radius: height / 2
+                                color: modelData.color
+                                x: lights.width / 2 - width / 2
+                                    + Math.sin(orb.phase * modelData.speed + modelData.offset) * lights.width * (0.12 + voiceView.amplitude * 0.16)
+                                y: lights.height / 2 - height / 2
+                                    + Math.cos(orb.phase * modelData.speed * 1.3 + modelData.offset) * lights.height * 0.12
+                            }
+                        }
+                    }
+                    MultiEffect {
+                        source: lights
+                        anchors.fill: lights
+                        autoPaddingEnabled: true
+                        blurEnabled: true
+                        blur: 1
+                        blurMax: 48
+                        saturation: 0.25
+                        opacity: 0.95
+                    }
+                }
+
+                Label {
+                    objectName: "voiceHint"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    visible: voiceView.hearing
+                    textFormat: Text.PlainText
+                    font.pixelSize: 11
+                    opacity: 0.65
+                    text: Voice.state === "transcribing" ? qsTr("Writing it down…") : qsTr("Listening… F9 to send, Esc to cancel")
+                }
+
+                // What was heard and sent, or why nothing was.
+                ColumnLayout {
+                    id: said
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 26
+                    anchors.rightMargin: 26
+                    visible: !voiceView.hearing
+                    spacing: 4
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        opacity: 0.65
+                        visible: Voice.state === "sent"
+                        text: qsTr("Sent to the favorite agent")
+                    }
+                    Label {
+                        objectName: "voiceText"
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.pixelSize: 14
+                        color: Voice.state === "failed" ? Theme.colors.red : Theme.shell.text
+                        text: Voice.text
                     }
                 }
             }

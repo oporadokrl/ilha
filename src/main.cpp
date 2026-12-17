@@ -44,6 +44,8 @@ const char *usage = R"(Usage: ilha [command]
                           or open (or open and close) the island
   ilha dnd [on|off|toggle|status]
                           Do Not Disturb: banners stay away, except critical ones
+  ilha voice <toggle|start|stop|cancel>
+                          Speak a prompt to the default coding agent (F9)
   ilha --help             Show this help
   ilha --version          Show the version
 
@@ -71,7 +73,21 @@ bool tell(const QByteArray &line, QByteArray *reply = nullptr) {
 }
 
 // The socket's commands, as the running island answers them.
-QByteArray answer(Notifications &notifications, const QByteArray &line, QObject *window) {
+QByteArray answer(Notifications &notifications, Voice &voice, const QByteArray &line, QObject *window) {
+    if (line.startsWith("voice ")) {
+        const QByteArray how = line.mid(6).trimmed();
+        if (how == "toggle")
+            voice.toggle();
+        else if (how == "start")
+            voice.start();
+        else if (how == "stop")
+            voice.finish();
+        else if (how == "cancel")
+            voice.cancel();
+        else
+            return "error: voice takes toggle, start, stop or cancel";
+        return "ok";
+    }
     if (line == "notify act")
         return notifications.act() ? "ok" : "none";
     if (line == "notify dismiss")
@@ -153,11 +169,15 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
-    if (command == "notify" || command == "dnd") {
+    if (command == "notify" || command == "dnd" || command == "voice") {
         QCoreApplication core(argc, argv);
         QByteArray line = command.toUtf8();
         for (int i = 2; i < argc; ++i)
             line += " " + QByteArray(argv[i]);
+        if (command == "voice" && argc != 3) {
+            fputs("usage: ilha voice <toggle|start|stop|cancel>\n", stderr);
+            return 1;
+        }
         if (command == "notify" && argc != 3) {
             fputs("usage: ilha notify <act|dismiss|dismiss-all|show|toggle>\n", stderr);
             return 1;
@@ -226,7 +246,8 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     Store store(backend.pluginDirectory());
-    Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store});
+    Voice voice;
+    Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store, &voice});
     engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.loadFromModule("Ilha", "Main");
     if (engine.rootObjects().isEmpty())
@@ -241,8 +262,8 @@ int main(int argc, char *argv[]) {
         QObject::connect(&backend, &Backend::showRequested, window, [window] {
             QMetaObject::invokeMethod(window, "expand");
         });
-        backend.setCommandHandler([&notifications, window](const QByteArray &line) {
-            return answer(notifications, line, window);
+        backend.setCommandHandler([&notifications, &voice, window](const QByteArray &line) {
+            return answer(notifications, voice, line, window);
         });
     }
 
@@ -254,6 +275,13 @@ int main(int argc, char *argv[]) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
+        // OMARCHY_LOOK_VOICE: listening (at a level, "listening:0.7"),
+        // transcribing, or sent or failed with a text ("sent:Fix the tests").
+        if (const QString look = qEnvironmentVariable("OMARCHY_LOOK_VOICE"); !look.isEmpty()) {
+            const QString state = look.section(':', 0, 0);
+            const QString rest = look.section(':', 1);
+            voice.preview(state, state == "listening" ? rest.toDouble() : 0, state == "listening" ? QString() : rest);
+        }
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
             QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {

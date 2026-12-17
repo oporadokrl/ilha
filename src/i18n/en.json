@@ -69,5 +69,16 @@
   "Never": "Never",
   "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.": "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.",
   "Only changes of status and notifications": "Only changes of status and notifications",
-  "Show the island again": "Show the island again"
+  "Show the island again": "Show the island again",
+  "Listening… F9 to send, Esc to cancel": "Listening… F9 to send, Esc to cancel",
+  "Writing it down…": "Writing it down…",
+  "Sent to the favorite agent": "Sent to the favorite agent",
+  "Didn't hear anything": "Didn't hear anything",
+  "The microphone is muted": "The microphone is muted",
+  "No microphone": "No microphone",
+  "The microphone can't record speech": "The microphone can't record speech",
+  "Couldn't write down what was said": "Couldn't write down what was said",
+  "No transcriber: install whisper.cpp (see the README)": "No transcriber: install whisper.cpp (see the README)",
+  "Didn't catch that": "Didn't catch that",
+  "Couldn't open the agent": "Couldn't open the agent"
 }

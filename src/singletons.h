@@ -16,6 +16,7 @@
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
+#include "voice.h"
 
 namespace Qml {
 
@@ -100,6 +101,16 @@ public:
     static Store *create(QQmlEngine *, QJSEngine *engine) { return Qml::instance(object, engine); }
 };
 
+struct VoiceSingleton {
+    Q_GADGET
+    QML_FOREIGN(Voice)
+    QML_NAMED_ELEMENT(Voice)
+    QML_SINGLETON
+public:
+    inline static Voice *object = nullptr;
+    static Voice *create(QQmlEngine *, QJSEngine *engine) { return Qml::instance(object, engine); }
+};
+
 namespace Qml {
 
 struct Objects {
@@ -110,6 +121,7 @@ struct Objects {
     Notifications *notifications;
     Settings *settings;
     Store *store;
+    Voice *voice;
 };
 
 // Before Main.qml loads: these are the objects its singletons stand for.
@@ -121,6 +133,7 @@ inline void expose(const Objects &objects) {
     NotificationsSingleton::object = objects.notifications;
     SettingsSingleton::object = objects.settings;
     StoreSingleton::object = objects.store;
+    VoiceSingleton::object = objects.voice;
 }
 
 } // namespace Qml

@@ -1,3 +1,4 @@
+#include <QStandardPaths>
 #include <QCryptographicHash>
 #include <QDBusArgument>
 #include <QDBusMessage>
@@ -31,6 +32,7 @@
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
+#include "voice.h"
 
 #include <QQmlExtensionPlugin>
 // Main.qml's module, as the app links it.
@@ -95,12 +97,13 @@ struct Island {
     Notifications notes{dir.path() + "/state"};
     Settings settings{dir.path() + "/config"};
     Store store{dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false};
+    Voice voice;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
 
     bool open() {
         QCoreApplication::installTranslator(&translator);
-        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store, &voice});
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.loadFromModule("Ilha", "Main");
         if (engine.rootObjects().isEmpty())
@@ -293,6 +296,52 @@ private slots:
         // A status pushed from outside still arrives.
         backend.push("note", R"({"text": "From a script"})");
         QCOMPARE(textOf(backend, "note"), QString("From a script"));
+    }
+
+    void whatWhisperInventsIsNoPrompt() {
+        QCOMPARE(Voice::clean(" [BLANK_AUDIO]\n Revise os testes.\n (música) "), QString("Revise os testes."));
+        QCOMPARE(Voice::clean("Legendas pela comunidade Amara.org"), QString());
+        QCOMPARE(Voice::clean("Obrigado."), QString());
+        QCOMPARE(Voice::clean("[Música]"), QString());
+        QCOMPARE(Voice::clean("Obrigado pela ajuda com o deploy"), QString("Obrigado pela ajuda com o deploy"));
+    }
+
+    void whatIsSaidGoesToTheAgentAsOnePrompt() {
+        QTemporaryDir dir;
+        const QString sent = dir.path() + "/sent";
+        plugin(dir.path(), "transcribe", R"(test -s "$1" && echo ' Corrija o "teste"; `ls` & $HOME ')");
+        plugin(dir.path(), "prompt", "printf '%s' \"$1\" > " + sent.toUtf8() + "; printf '%s' \"$#\" >> " + sent.toUtf8());
+        qputenv("ILHA_TRANSCRIBE", (dir.path() + "/transcribe").toUtf8());
+        qputenv("ILHA_AGENT_PROMPT", (dir.path() + "/prompt").toUtf8());
+        Voice voice;
+        voice.transcribe(QByteArray(32000, '\1'));
+        QCOMPARE(voice.state(), QString("transcribing"));
+        QTRY_COMPARE(voice.state(), QString("sent"));
+        QCOMPARE(voice.text(), QString(R"(Corrija o "teste"; `ls` & $HOME)"));
+        QTRY_VERIFY(QFileInfo(sent).size() > 0);
+        QFile file(sent);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        // As said, in one argument, never through a shell.
+        QCOMPARE(QString::fromUtf8(file.readAll()), QString(R"(Corrija o "teste"; `ls` & $HOME1)"));
+        QVERIFY(!QFile::exists(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/ilha-voice.wav"));
+
+        // Silence written down as a caption: nothing goes.
+        QFile::remove(sent);
+        plugin(dir.path(), "transcribe", "echo 'Legendas pela comunidade Amara.org'");
+        voice.transcribe(QByteArray(32000, '\1'));
+        QTRY_COMPARE(voice.state(), QString("failed"));
+        QCOMPARE(voice.text(), QString("Didn't catch that"));
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(sent));
+
+        // No transcriber: it says so.
+        qputenv("ILHA_TRANSCRIBE", (dir.path() + "/nothing-here").toUtf8());
+        voice.transcribe(QByteArray(32000, '\1'));
+        QTRY_COMPARE(voice.state(), QString("failed"));
+        voice.cancel();
+        QCOMPARE(voice.state(), QString("idle"));
+        qunsetenv("ILHA_TRANSCRIBE");
+        qunsetenv("ILHA_AGENT_PROMPT");
     }
 
     void urgentThenFreshThenPriorityGoesInFront() {
@@ -1526,7 +1575,8 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         Settings settings(dir.path() + "/config");
         settings.setIconSplash(true);
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
+        Voice voice;
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store, &voice});
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1588,7 +1638,8 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         Settings settings(dir.path() + "/config");
         settings.setHidden(true);
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
+        Voice voice;
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store, &voice});
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1668,6 +1719,17 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTest::keyClick(window, Qt::Key_Escape);
         settings.setHidden(true);
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
+        // Speaking to the agent brings it down, over the rest, and it goes
+        // back up when done.
+        voice.preview("listening", 0.5);
+        QTRY_VERIFY(!window->property("tucked").toBool());
+        auto *voiceView = item(window->contentItem(), "voiceView");
+        QVERIFY(voiceView);
+        QTRY_VERIFY(voiceView->isVisible());
+        QVERIFY(!window->property("expanded").toBool());
+        voice.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
         settings.setEdgePressure(0);
 
         // Opened, it is out, whatever the setting; turned off, it stays.
@@ -1701,7 +1763,8 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         });
         Settings settings(dir.path() + "/config");
         Store store(dir.path() + "/plugins", QUrl::fromLocalFile(dir.path() + "/remote/"), false);
-        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store});
+        Voice voice;
+        Qml::expose({&translator, &theme, &backend, &surface, &notes, &settings, &store, &voice});
         engine.addImageProvider("ilha", notes.createImageProvider());
         engine.loadFromModule("Ilha", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());

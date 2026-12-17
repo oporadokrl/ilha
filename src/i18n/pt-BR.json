@@ -71,5 +71,16 @@
   "Never": "Nunca",
   "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.": "Quanto tempo o ponteiro precisa pressionar a borda de cima antes de a ilha escondida descer. Nunca: ela só desce numa mudança de status ou numa notificação; só rodam os plugins que mostram mudanças, e o atalho de teclado a abre para trazê-la de volta.",
   "Only changes of status and notifications": "Só mudanças de status e notificações",
-  "Show the island again": "Mostrar a ilha de novo"
+  "Show the island again": "Mostrar a ilha de novo",
+  "Listening… F9 to send, Esc to cancel": "Ouvindo… F9 para enviar, Esc para cancelar",
+  "Writing it down…": "Transcrevendo…",
+  "Sent to the favorite agent": "Enviado ao agente favorito",
+  "Didn't hear anything": "Não ouvi nada",
+  "The microphone is muted": "O microfone está mudo",
+  "No microphone": "Nenhum microfone",
+  "The microphone can't record speech": "O microfone não consegue gravar a fala",
+  "Couldn't write down what was said": "Não foi possível transcrever a fala",
+  "No transcriber: install whisper.cpp (see the README)": "Sem transcritor: instale o whisper.cpp (veja o README)",
+  "Didn't catch that": "Não entendi",
+  "Couldn't open the agent": "Não foi possível abrir o agente"
 }

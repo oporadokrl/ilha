@@ -1,0 +1,86 @@
+#pragma once
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QObject>
+#include <QPointer>
+#include <QProcess>
+#include <QString>
+#include <QTimer>
+
+class QAudioSource;
+class QIODevice;
+
+// Speaking to the favorite coding agent: F9 (`ilha voice toggle`) listens,
+// a pause or F9 again ends it, and what was said is written down and sent
+// to the default agent as its prompt (omarchy-agent-prompt).
+//
+// The microphone is read here, so the island can follow how loud it is
+// (level). What was said is written down by a transcriber, a program given
+// a 16 kHz mono WAV that prints the text: ILHA_TRANSCRIBE when set, or else
+// whisper.cpp's whisper-cli with a model in ~/.local/share/ilha/whisper.
+// The prompt goes to ILHA_AGENT_PROMPT when set (for the tests), or else to
+// omarchy-agent-prompt, as one argument.
+class Voice : public QObject {
+    Q_OBJECT
+    // "idle", "listening", "transcribing", "sent" (a moment, with the text),
+    // or "failed" (a moment, with why in text).
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    // How loud the microphone is, 0 to 1, smoothed, while listening.
+    Q_PROPERTY(double level READ level NOTIFY levelChanged)
+    Q_PROPERTY(QString text READ text NOTIFY stateChanged)
+    Q_PROPERTY(bool active READ active NOTIFY stateChanged)
+
+public:
+    explicit Voice(QObject *parent = nullptr);
+    ~Voice() override;
+
+    QString state() const { return m_state; }
+    double level() const { return m_level; }
+    QString text() const { return m_text; }
+    bool active() const { return m_state != QLatin1String("idle"); }
+
+    // Listening: ends it and sends what was said. Otherwise: starts.
+    Q_INVOKABLE void toggle();
+    Q_INVOKABLE void start();
+    Q_INVOKABLE void finish();
+    // Escape or a click away: nothing is sent.
+    Q_INVOKABLE void cancel();
+
+    // What was recorded, as 16-bit 16 kHz mono samples: written down and
+    // sent, if there is speech in it. The tests give it their own.
+    void transcribe(const QByteArray &pcm);
+
+    // The transcriber's output made a prompt: one line, without whisper's
+    // marks ([BLANK_AUDIO], (música)) and the captions it invents on silence.
+    static QString clean(const QString &output);
+
+    // A state to look at, without a microphone (`omarchy agent look app`
+    // with OMARCHY_LOOK_VOICE): listening at a level, or done with a text.
+    void preview(const QString &state, double level, const QString &text = {});
+
+signals:
+    void stateChanged();
+    void levelChanged();
+
+private:
+    void setState(const QString &state, const QString &text = {});
+    void fail(const QString &why);
+    void read();
+    void stopRecording();
+    QStringList transcriber(const QString &wav, QString *program) const;
+
+    QString m_state = QStringLiteral("idle");
+    QString m_text;
+    double m_level = 0;
+    QAudioSource *m_source = nullptr;
+    QPointer<QIODevice> m_input;
+    QByteArray m_pcm;
+    QElapsedTimer m_started;
+    qint64 m_speech = 0; // ms of speech heard
+    qint64 m_lastSpeech = -1; // when, in ms since it started
+    QPointer<QProcess> m_transcriber;
+    QString m_wav;
+    QTimer m_settle; // sent or failed goes back to idle
+    QTimer m_watch; // the pause after speaking, and the longest it listens
+};

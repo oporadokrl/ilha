@@ -75,6 +75,7 @@ To have the island take the place of the bar's middle and of Omarchy's notificat
    o.rebind("SUPER + ALT + comma", "Dismiss last notification", "ilha notify dismiss")
    o.rebind("SUPER + CTRL + comma", "Open or close the island", "ilha notify toggle")
    o.rebind("SUPER + CTRL + ALT + comma", "Toggle Do Not Disturb", "ilha dnd toggle")
+   o.rebind("F9", "Speak a prompt to the favorite agent", "ilha voice toggle")
    ```
 
 While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's queue and takes over the moment Omarchy's daemon is disabled.
@@ -132,11 +133,18 @@ ilha notify dismiss        # dismiss the newest
 ilha notify dismiss-all
 ilha notify toggle         # open or close the island
 ilha dnd [on|off|toggle|status]
+ilha voice toggle          # speak a prompt to the favorite agent (start, stop, cancel too)
 ilha push build '{"icon": "", "text": "Build passed", "timeout": 5}'
 ilha push build            # clear what was pushed
 ```
 
 `ilha push` exits 1 when the island isn't running. Launching `ilha` while it is already running opens the island.
+
+### Speaking to the agent
+
+`ilha voice toggle` (F9 above) listens: the island comes down, even hidden, with waves that follow your voice, or with Glass on, lights drifting inside it and a glow going round it. A pause of a second and a half, F9 again or a click sends it; Escape cancels. What was said is written down and opens the favorite agent (the one starred in the agents panel, `omarchy default agent`) with it as the prompt, through `omarchy agent prompt`.
+
+Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on your machine, nothing in the cloud: `whisper-cli` on the `PATH` (or in `~/.local/bin`, or built in `~/.local/src/whisper.cpp`), and a model in `~/.local/share/ilha/whisper` (`ggml-small-q5_1.bin`, 190 MB, writes Portuguese well on a CPU). It speaks the language Omarchy is set to. Any other transcriber works through `ILHA_TRANSCRIBE`, a command given the path of a 16 kHz mono WAV that prints the text.
 
 ## Writing a plugin
 
