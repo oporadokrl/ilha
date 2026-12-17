@@ -304,6 +304,15 @@ private slots:
         QCOMPARE(Voice::clean("Obrigado."), QString());
         QCOMPARE(Voice::clean("[Música]"), QString());
         QCOMPARE(Voice::clean("Obrigado pela ajuda com o deploy"), QString("Obrigado pela ajuda com o deploy"));
+
+        // Two seconds of quiet, one of speech, two of quiet: the speech, and
+        // a little of the quiet either side.
+        QByteArray pcm(16000 * 2 * 5, '\0');
+        auto *samples = reinterpret_cast<qint16 *>(pcm.data());
+        for (int i = 32000; i < 48000; ++i)
+            samples[i] = qint16(i % 2 ? 8000 : -8000);
+        const QByteArray trimmed = Voice::trim(pcm);
+        QCOMPARE(trimmed.size() / 2, 16000 + 2 * 4800);
     }
 
     void whatIsSaidGoesToTheAgentAsOnePrompt() {

@@ -211,7 +211,7 @@ void Voice::finish() {
         fail(tr("Didn't hear anything"));
         return;
     }
-    transcribe(m_pcm);
+    transcribe(trim(m_pcm));
     m_pcm.clear();
 }
 
@@ -226,7 +226,7 @@ void Voice::cancel() {
     setState("idle");
 }
 
-QStringList Voice::transcriber(const QString &wavPath, QString *program) const {
+QStringList Voice::transcriber(const QString &wavPath, double seconds, QString *program) const {
     const QString given = qEnvironmentVariable("ILHA_TRANSCRIBE");
     if (!given.isEmpty()) {
         QStringList args = QProcess::splitCommand(given);
@@ -245,7 +245,11 @@ QStringList Voice::transcriber(const QString &wavPath, QString *program) const {
         return {};
     }
     return {"-m", models.constFirst().filePath(), "-f", wavPath, "-l", language(), "-nt", "-np",
-            "-t", QString::number(std::max(1, QThread::idealThreadCount()))};
+            "-t", QString::number(std::max(1, QThread::idealThreadCount())),
+            // Whisper reads 30 seconds whatever was said; told how long it
+            // was (50 frames a second, and some to spare), it reads only that,
+            // in a fraction of the time.
+            "-ac", QString::number(std::clamp(int(std::ceil(seconds * 50)) + 96, 256, 1500))};
 }
 
 void Voice::transcribe(const QByteArray &pcm) {
@@ -258,7 +262,7 @@ void Voice::transcribe(const QByteArray &pcm) {
     file.close();
     QFile::setPermissions(m_wav, QFile::ReadOwner | QFile::WriteOwner);
     QString program;
-    const QStringList args = transcriber(m_wav, &program);
+    const QStringList args = transcriber(m_wav, pcm.size() / 2.0 / rate, &program);
     if (program.isEmpty()) {
         QFile::remove(m_wav);
         fail(tr("No transcriber: install whisper.cpp (see the README)"));
@@ -334,4 +338,29 @@ void Voice::preview(const QString &state, double level, const QString &text) {
     m_state = state;
     m_text = text;
     emit stateChanged();
+}
+
+QByteArray Voice::trim(const QByteArray &pcm) {
+    const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+    const qsizetype count = pcm.size() / 2;
+    const qsizetype window = rate / 50; // 20 ms
+    auto loud = [&](qsizetype from) {
+        double sum = 0;
+        const qsizetype to = std::min(count, from + window);
+        for (qsizetype i = from; i < to; ++i)
+            sum += double(samples[i]) * samples[i];
+        return to > from && std::sqrt(sum / double(to - from)) / 32768.0 > speechLevel;
+    };
+    qsizetype first = 0;
+    while (first < count && !loud(first))
+        first += window;
+    qsizetype last = count;
+    while (last > first && !loud(std::max(first, last - window)))
+        last -= window;
+    if (first >= last)
+        return pcm;
+    const qsizetype pad = rate * 3 / 10; // 0.3 s either side
+    first = std::max<qsizetype>(0, first - pad);
+    last = std::min(count, last + pad);
+    return pcm.mid(first * 2, (last - first) * 2);
 }

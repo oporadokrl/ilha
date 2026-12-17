@@ -55,6 +55,10 @@ public:
     // marks ([BLANK_AUDIO], (música)) and the captions it invents on silence.
     static QString clean(const QString &output);
 
+    // The samples without the quiet before and after speaking, but for a
+    // little of it either side: less for whisper to read.
+    static QByteArray trim(const QByteArray &pcm);
+
     // A state to look at, without a microphone (`omarchy agent look app`
     // with OMARCHY_LOOK_VOICE): listening at a level, or done with a text.
     void preview(const QString &state, double level, const QString &text = {});
@@ -68,7 +72,7 @@ private:
     void fail(const QString &why);
     void read();
     void stopRecording();
-    QStringList transcriber(const QString &wav, QString *program) const;
+    QStringList transcriber(const QString &wav, double seconds, QString *program) const;
 
     QString m_state = QStringLiteral("idle");
     QString m_text;
