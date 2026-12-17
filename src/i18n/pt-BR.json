@@ -68,6 +68,8 @@
   "Slow": "Lenta",
   "Slower": "Mais lenta",
   "Nothing on this day": "Nada neste dia",
-  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.": "Quanto tempo o ponteiro precisa pressionar a borda de cima antes de a ilha escondida descer. Nunca: ela só desce numa mudança de status ou numa notificação, ou pelo atalho de teclado.",
-  "Never": "Nunca"
+  "Never": "Nunca",
+  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.": "Quanto tempo o ponteiro precisa pressionar a borda de cima antes de a ilha escondida descer. Nunca: ela só desce numa mudança de status ou numa notificação; só rodam os plugins que mostram mudanças, e o atalho de teclado a abre para trazê-la de volta.",
+  "Only changes of status and notifications": "Só mudanças de status e notificações",
+  "Show the island again": "Mostrar a ilha de novo"
 }

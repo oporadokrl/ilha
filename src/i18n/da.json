@@ -66,6 +66,8 @@
   "Slow": "Langsom",
   "Slower": "Langsommere",
   "Nothing on this day": "Intet denne dag",
-  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.": "Hvor længe markøren skal trykke på den øverste kant, før den skjulte ø kommer ned. Aldrig: den kommer kun ned ved en statusændring eller en notifikation, eller via tastaturgenvejen.",
-  "Never": "Aldrig"
+  "Never": "Aldrig",
+  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.": "Hvor længe markøren skal trykke på den øverste kant, før den skjulte ø kommer ned. Aldrig: den kommer kun ned ved en statusændring eller en notifikation; kun de plugins, der viser ændringer, kører, og tastaturgenvejen åbner den for at hente den tilbage.",
+  "Only changes of status and notifications": "Kun statusændringer og notifikationer",
+  "Show the island again": "Vis øen igen"
 }

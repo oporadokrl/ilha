@@ -36,7 +36,10 @@ class Backend : public QObject {
 public:
     // An empty directory means ~/.config/ilha/plugins. When the folder doesn't
     // exist yet and seedExamples is set, it starts with the bundled examples.
-    explicit Backend(const QString &pluginDirectory = {}, bool seedExamples = true, QObject *parent = nullptr);
+    // Minimal (the settings' hidden island that comes down only for changes):
+    // from the start, only the plugins that can show a change of status run.
+    explicit Backend(const QString &pluginDirectory = {}, bool seedExamples = true, QObject *parent = nullptr,
+                     bool minimal = false);
     ~Backend() override;
 
     QVariantList items() const;
@@ -62,6 +65,11 @@ public:
     // down" to the plugin that asked for it ("scroll": true, shown or not)
     // with the highest priority. False when none asked.
     Q_INVOKABLE bool scroll(int notches);
+    // Only the plugins that can show a change of status ("splash" is in
+    // their file: the charger, a switch, the volume), or all of them again.
+    // The others stop and leave the island; nothing else of theirs runs.
+    void setMinimal(bool on);
+    bool minimal() const { return m_minimal; }
     // Restarts every plugin, as after editing one.
     Q_INVOKABLE void reload();
     Q_INVOKABLE void openPluginDirectory() const;
@@ -113,6 +121,7 @@ private:
     bool visible(const Plugin &plugin) const;
 
     QString m_directory;
+    bool m_minimal = false;
     QHash<QString, Plugin> m_plugins;
     QFileSystemWatcher m_watcher;
     QTimer m_rescan;

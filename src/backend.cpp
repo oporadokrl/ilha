@@ -33,11 +33,12 @@ QString lastLine(const QByteArray &text) {
 
 } // namespace
 
-Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *parent)
+Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *parent, bool minimal)
     : QObject(parent),
       m_directory(pluginDirectory.isEmpty()
                       ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/ilha/plugins"
-                      : pluginDirectory) {
+                      : pluginDirectory),
+      m_minimal(minimal) {
     if (seedExamples && !QFileInfo::exists(m_directory))
         seed();
     QDir().mkpath(m_directory);
@@ -122,6 +123,22 @@ void Backend::seed() {
     }
 }
 
+namespace {
+// A plugin that can take the whole island for a change of status says
+// "splash" somewhere in its file.
+bool showsChanges(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.read(1024 * 1024).contains("splash");
+}
+} // namespace
+
+void Backend::setMinimal(bool on) {
+    if (on == m_minimal)
+        return;
+    m_minimal = on;
+    scan();
+}
+
 void Backend::scan() {
     // A folder deleted and made again needs watching again.
     if (!m_watcher.directories().contains(m_directory))
@@ -133,6 +150,10 @@ void Backend::scan() {
     for (const QFileInfo &info : entries) {
         // Editors leave backups beside the file they save.
         if (info.fileName().endsWith('~'))
+            continue;
+        // Minimal: one that can't show a change of status doesn't run (and
+        // one running goes, below, as if it were gone from the folder).
+        if (m_minimal && !showsChanges(info.filePath()))
             continue;
         const QString id = info.fileName();
         present << id;

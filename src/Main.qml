@@ -163,6 +163,10 @@ ApplicationWindow {
     // The plugin store, opened from the settings.
     property bool storeOpen: false
     readonly property bool overview: panelItem === null && !settingsOpen && !storeOpen
+    // Minimal (Hidden, edge pressure never): opened, the island offers only to
+    // come back; a notification arriving still shows as itself.
+    readonly property bool minimal: Settings.minimal
+    readonly property bool minimalView: minimal && banner === null
     // A catalog's text in the island's language: "pt-BR", then "pt", then English.
     function localized(texts: var, language: string): string {
         if (!texts)
@@ -335,40 +339,40 @@ ApplicationWindow {
     Shortcut { enabled: !win.typing; sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { enabled: !win.typing; sequence: "Q"; onActivated: Qt.quit() }
     Shortcut { enabled: !win.typing; sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
-    Shortcut { enabled: !win.typing; sequence: "Down"; onActivated: win.select(win.step(1)) }
-    Shortcut { enabled: !win.typing; sequence: "Up"; onActivated: win.select(win.step(-1)) }
+    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "Down"; onActivated: win.select(win.step(1)) }
+    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "Up"; onActivated: win.select(win.step(-1)) }
     Shortcut {
-        enabled: !win.typing
+        enabled: !win.typing && !win.minimalView
         sequence: "Right"
         onActivated: win.panelItem !== null ? win.monthOffset += (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 0 : 1)
             : win.select(win.rightToLeft ? -1 : 1)
     }
     Shortcut {
-        enabled: !win.typing
+        enabled: !win.typing && !win.minimalView
         sequence: "Left"
         onActivated: win.panelItem !== null ? win.monthOffset -= (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 1 : 0)
             : win.select(win.rightToLeft ? 1 : -1)
     }
-    Shortcut { enabled: !win.typing; sequences: ["Return", "Enter"]; onActivated: win.activateSelected() }
+    Shortcut { enabled: !win.typing; sequences: ["Return", "Enter"]; onActivated: win.minimalView ? Settings.showAgain() : win.activateSelected() }
     Shortcut {
-        enabled: !win.typing
+        enabled: !win.typing && !win.minimalView
         sequences: ["Delete", "Backspace"]
         onActivated: !win.overview ? win.closePanel() : win.dismissSelected()
     }
-    Shortcut { enabled: !win.typing; sequence: "C"; onActivated: Notifications.dismissAll() }
+    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "C"; onActivated: Notifications.dismissAll() }
     Shortcut { enabled: !win.typing; sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
     Shortcut { enabled: !win.typing; sequence: "Escape"; onActivated: win.back() }
-    Shortcut { enabled: !win.typing; sequence: "O"; onActivated: Backend.openPluginDirectory() }
-    Shortcut { enabled: !win.typing; sequence: "R"; onActivated: Backend.reload() }
+    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "O"; onActivated: Backend.openPluginDirectory() }
+    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "R"; onActivated: Backend.reload() }
     Shortcut {
-        enabled: !win.typing
+        enabled: !win.typing && !win.minimalView
         sequence: "P"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true; win.openStore() }
     }
     Shortcut {
-        enabled: !win.typing
+        enabled: !win.typing && !win.minimalView
         sequence: "S"
         onActivated: { win.expand(); win.panelId = ""; win.settingsOpen = true }
     }
@@ -453,7 +457,7 @@ ApplicationWindow {
             readonly property real targetWidth: win.expanded ? Math.max(440, compactWidth)
                 : win.iconSplashing ? 140 : win.splashing ? 380 : compactWidth
             readonly property real targetHeight: win.expanded
-                ? Math.min(win.height, content.implicitHeight + 20)
+                ? Math.min(win.height, (win.minimalView ? minimalContent.implicitHeight : content.implicitHeight) + 20)
                 : win.iconSplashing ? 140 : win.splashing ? 100 : compactHeight
 
             // The spring moves these; the island never looks smaller than the
@@ -775,13 +779,59 @@ ApplicationWindow {
                     }
                 }
                 Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
-                contentHeight: content.implicitHeight
+                contentHeight: win.minimalView ? minimalContent.implicitHeight : content.implicitHeight
                 interactive: contentHeight > height
                 clip: true
 
                 ColumnLayout {
+                    id: minimalContent
+                    objectName: "minimalView"
+                    width: list.width
+                    visible: win.minimalView
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: qsTr("Only changes of status and notifications")
+                        opacity: 0.6
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        objectName: "showAgain"
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.bottomMargin: 2
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: Theme.radius
+                        leftPadding: 18
+                        rightPadding: 18
+                        topInset: 0
+                        bottomInset: 0
+                        font.pixelSize: 13
+                        font.capitalization: Font.MixedCase
+                        text: qsTr("Show the island again")
+                        contentItem: Label {
+                            text: parent.text
+                            font: parent.font
+                            color: Theme.accentForeground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            implicitHeight: 34
+                            radius: Math.min(height / 2, Math.max(Theme.radius, 8))
+                            color: parent.hovered ? Qt.lighter(Theme.accent, 1.12) : Theme.accent
+                        }
+                        onClicked: Settings.showAgain()
+                    }
+                }
+
+                ColumnLayout {
                     id: content
                     width: list.width
+                    visible: !win.minimalView
                     spacing: 2
 
                     // A notification just arrived, alone: one card that the next
@@ -1473,7 +1523,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     wrapMode: Text.Wrap
                                     textFormat: Text.PlainText
-                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.")
+                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.")
                                     opacity: 0.6
                                     font.pixelSize: 12
                                 }

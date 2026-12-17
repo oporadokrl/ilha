@@ -276,6 +276,25 @@ private slots:
         QVERIFY(backend.featured().isEmpty());
     }
 
+    void minimalRunsOnlyThePluginsThatShowChanges() {
+        QTemporaryDir dir;
+        // The charger can take the whole island; the clock only tells the time.
+        plugin(dir.path(), "battery", R"(echo '{"text": "50%", "splash": false}'; sleep 60)");
+        plugin(dir.path(), "clock", R"(echo '{"text": "12:00", "always": true}'; sleep 60)");
+        Backend backend(dir.path(), false, nullptr, true);
+        QTRY_COMPARE(textOf(backend, "battery"), QString("50%"));
+        QTest::qWait(300);
+        QCOMPARE(backend.items().size(), 1); // the clock never started
+        backend.setMinimal(false);
+        QTRY_COMPARE(textOf(backend, "clock"), QString("12:00"));
+        backend.setMinimal(true); // stopped, and gone from the island
+        QCOMPARE(textOf(backend, "clock"), QString());
+        QCOMPARE(textOf(backend, "battery"), QString("50%"));
+        // A status pushed from outside still arrives.
+        backend.push("note", R"({"text": "From a script"})");
+        QCOMPARE(textOf(backend, "note"), QString("From a script"));
+    }
+
     void urgentThenFreshThenPriorityGoesInFront() {
         QTemporaryDir dir;
         Backend backend(dir.path(), false);
@@ -640,8 +659,14 @@ private slots:
             settings.setIconSplash(true);
             QVERIFY(!settings.accentBorder());
             settings.setAccentBorder(true);
+            settings.setEdgePressure(200);
             settings.setEdgePressure(-5); // never, no less
             QCOMPARE(settings.edgePressure(), -1);
+            QVERIFY(settings.minimal());
+            settings.showAgain(); // in sight again, with the pressure it had
+            QVERIFY(!settings.hidden() && !settings.minimal());
+            QCOMPARE(settings.edgePressure(), 200);
+            settings.setHidden(true);
             settings.setEdgePressure(99999); // held to three seconds
             QCOMPARE(settings.animationTime(), 100);
             settings.setAnimationTime(150);
@@ -1624,6 +1649,25 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTRY_VERIFY(!window->property("tucked").toBool());
         notes.dismiss(note);
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 5000);
+
+        // Opened from the key binding, it offers only to come back: the
+        // settings and the rest stay shut; Enter brings the island back.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!window->property("tucked").toBool());
+        auto *minimalView = item(window->contentItem(), "minimalView");
+        QVERIFY(minimalView);
+        QTRY_VERIFY(minimalView->isVisible());
+        QTest::keyClick(window, Qt::Key_S);
+        QVERIFY(!window->property("settingsOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!settings.hidden());
+        QCOMPARE(settings.edgePressure(), 500); // as it was before never
+        QTRY_VERIFY(!minimalView->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        settings.setHidden(true);
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
         settings.setEdgePressure(0);
 
         // Opened, it is out, whatever the setting; turned off, it stays.

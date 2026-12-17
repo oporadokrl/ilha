@@ -21,6 +21,10 @@ class Settings : public QObject {
     // milliseconds, before the island comes down: 0 at once, -1 never (it
     // comes down only for a change or a notification, or from a key binding).
     Q_PROPERTY(int edgePressure READ edgePressure WRITE setEdgePressure NOTIFY changed)
+    // Hidden with the edge pressure at never: only changes of status and
+    // notifications. Only the plugins that can show a change of status run,
+    // and the island opened offers only to come back (showAgain).
+    Q_PROPERTY(bool minimal READ minimal NOTIFY changed)
     // A change of status (the charger, a switch, the volume) as an icon
     // alone, big in a squarer island, inside a ring when it has a meter.
     Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
@@ -44,6 +48,10 @@ public:
     void setHidden(bool on);
     int edgePressure() const { return m_edgePressure; }
     void setEdgePressure(int milliseconds);
+    bool minimal() const { return m_hidden && m_edgePressure < 0; }
+    // Out of the minimal mode: the island in sight again, and the edge
+    // pressure as it was before never was chosen.
+    Q_INVOKABLE void showAgain();
     bool iconSplash() const { return m_iconSplash; }
     void setIconSplash(bool on);
     bool accentBorder() const { return m_accentBorder; }
@@ -64,6 +72,7 @@ private:
     bool m_glass = false;
     bool m_hidden = false;
     int m_edgePressure = 0;
+    int m_edgePressureBefore = 0; // the last one that wasn't never
     bool m_iconSplash = false;
     bool m_accentBorder = false;
     int m_animationTime = 100;

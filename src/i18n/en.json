@@ -66,6 +66,8 @@
   "Slow": "Slow",
   "Slower": "Slower",
   "Nothing on this day": "Nothing on this day",
-  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.": "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.",
-  "Never": "Never"
+  "Never": "Never",
+  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.": "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.",
+  "Only changes of status and notifications": "Only changes of status and notifications",
+  "Show the island again": "Show the island again"
 }

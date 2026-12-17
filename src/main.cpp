@@ -204,7 +204,10 @@ int main(int argc, char *argv[]) {
         return 0;
 
     Theme theme;
-    Backend backend(qEnvironmentVariable("ILHA_PLUGINS"));
+    Settings settings;
+    // Minimal from the start, the plugins it leaves out never start.
+    Backend backend(qEnvironmentVariable("ILHA_PLUGINS"), true, nullptr, settings.minimal());
+    QObject::connect(&settings, &Settings::changed, &backend, [&] { backend.setMinimal(settings.minimal()); });
     if (!looking && !backend.listen(Backend::defaultSocketPath()))
         qWarning("ilha: can't listen on %s; `ilha push` won't reach this island",
                  qPrintable(Backend::defaultSocketPath()));
@@ -213,7 +216,6 @@ int main(int argc, char *argv[]) {
 
     // The desktop's notification daemon, once the name on the bus is free.
     Notifications notifications;
-    Settings settings;
     // A look at the window offscreen leaves the real Hyprland alone.
     std::unique_ptr<Glass> glass;
     if (!looking)

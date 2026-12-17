@@ -29,6 +29,7 @@ void Settings::load() {
     m_glass = object.value("glass").toBool(false);
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
+    m_edgePressureBefore = std::clamp(object.value("edgePressureBefore").toInt(0), 0, 3000);
     m_iconSplash = object.value("iconSplash").toBool(false);
     m_accentBorder = object.value("accentBorder").toBool(false);
     m_animationTime = std::clamp(object.value("animationTime").toInt(100), 0, 300);
@@ -45,6 +46,7 @@ bool Settings::save() const {
     object["glass"] = m_glass;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
+    object["edgePressureBefore"] = m_edgePressureBefore;
     object["iconSplash"] = m_iconSplash;
     object["accentBorder"] = m_accentBorder;
     object["animationTime"] = m_animationTime;
@@ -88,6 +90,8 @@ void Settings::setEdgePressure(int milliseconds) {
     milliseconds = std::clamp(milliseconds, -1, 3000);
     if (milliseconds == m_edgePressure)
         return;
+    if (m_edgePressure >= 0)
+        m_edgePressureBefore = m_edgePressure;
     m_edgePressure = milliseconds;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
@@ -127,6 +131,17 @@ void Settings::setAnimationTime(int percent) {
     if (percent == m_animationTime)
         return;
     m_animationTime = percent;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::showAgain() {
+    if (!m_hidden && m_edgePressure >= 0)
+        return;
+    m_hidden = false;
+    if (m_edgePressure < 0)
+        m_edgePressure = m_edgePressureBefore;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();
