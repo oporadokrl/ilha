@@ -67,6 +67,9 @@ ApplicationWindow {
     readonly property bool changing: splashing
         || (featured.id !== undefined && (featured.urgent || featured.fresh || (featured.error || "") !== ""))
     readonly property bool tucked: Settings.hidden && !expanded && !changing && !peek
+    // Hidden with the edge pressure at Never: the pointer at the top edge
+    // doesn't bring it; only a change, a notification or a key binding.
+    readonly property bool edgeReveals: Settings.hidden && Settings.edgePressure >= 0
     readonly property var featured: Backend.featured
     readonly property var notes: Notifications.list
     readonly property var banner: {
@@ -324,7 +327,7 @@ ApplicationWindow {
     // Hidden, only the strip along the top edge takes it.
     readonly property rect inputRect: help.visible || choosing
         ? Qt.rect(0, 0, width, height)
-        : tucked ? Qt.rect(edge.x, 0, edge.width, edge.height)
+        : tucked ? (edgeReveals ? Qt.rect(edge.x, 0, edge.width, edge.height) : Qt.rect(edge.x, 0, 1, 1))
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
                   Math.max(island.height, island.targetHeight))
     onInputRectChanged: Surface.setInputRegion(win, inputRect)
@@ -391,7 +394,7 @@ ApplicationWindow {
     Connections {
         target: edgeHover
         function onHoveredChanged() {
-            if (edgeHover.hovered) {
+            if (edgeHover.hovered && win.edgeReveals) {
                 unpeek.stop()
                 if (Settings.edgePressure > 0) pressing.restart()
                 else win.peek = true
@@ -431,8 +434,8 @@ ApplicationWindow {
             y: 0
             width: Math.max(island.compactWidth, 240)
             height: 4
-            enabled: Settings.hidden
-            HoverHandler { id: edgeHover }
+            enabled: win.edgeReveals
+            HoverHandler { id: edgeHover; enabled: win.edgeReveals }
         }
 
         Rectangle {
@@ -1470,7 +1473,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     wrapMode: Text.Wrap
                                     textFormat: Text.PlainText
-                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down.")
+                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.")
                                     opacity: 0.6
                                     font.pixelSize: 12
                                 }
@@ -1482,8 +1485,8 @@ ApplicationWindow {
                                 Material.roundedScale: Theme.radius
                                 implicitWidth: 110
                                 font.pixelSize: 12
-                                readonly property list<int> milliseconds: [0, 200, 500, 1000]
-                                model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm")]
+                                readonly property list<int> milliseconds: [0, 200, 500, 1000, -1]
+                                model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm"), qsTr("Never")]
                                 // A value set by hand in the file shows as the nearest choice.
                                 currentIndex: {
                                     let best = 0

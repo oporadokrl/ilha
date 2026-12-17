@@ -50,7 +50,6 @@
   "Hidden": "Skjult",
   "Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.": "Intet øverst på skærmen, før noget ændrer sig, som opladeren eller lydstyrken, eller markøren når den øverste kant.",
   "Edge pressure": "Tryk på kanten",
-  "How long the pointer has to press on the top edge before the hidden island comes down.": "Hvor længe markøren skal trykke på den øverste kant, før den skjulte ø kommer ned.",
   "None": "Intet",
   "Light": "Let",
   "Medium": "Middel",
@@ -66,5 +65,7 @@
   "Normal": "Normal",
   "Slow": "Langsom",
   "Slower": "Langsommere",
-  "Nothing on this day": "Intet denne dag"
+  "Nothing on this day": "Intet denne dag",
+  "How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification, or from the key binding.": "Hvor længe markøren skal trykke på den øverste kant, før den skjulte ø kommer ned. Aldrig: den kommer kun ned ved en statusændring eller en notifikation, eller via tastaturgenvejen.",
+  "Never": "Aldrig"
 }

@@ -640,6 +640,8 @@ private slots:
             settings.setIconSplash(true);
             QVERIFY(!settings.accentBorder());
             settings.setAccentBorder(true);
+            settings.setEdgePressure(-5); // never, no less
+            QCOMPARE(settings.edgePressure(), -1);
             settings.setEdgePressure(99999); // held to three seconds
             QCOMPARE(settings.animationTime(), 100);
             settings.setAnimationTime(150);
@@ -1605,6 +1607,23 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTRY_VERIFY(window->property("peek").toBool());
         QTest::mouseMove(window, QPoint(5, window->height() - 5));
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
+        // Never: the pointer resting on the edge doesn't bring it, and the edge
+        // no longer takes the pointer; a change or a notification still does.
+        settings.setEdgePressure(-1);
+        QTRY_COMPARE(window->mask().boundingRect().height(), 1);
+        QTest::mouseMove(window, QPoint(middle, 1));
+        QTest::qWait(1200);
+        QVERIFY(!window->property("peek").toBool());
+        QVERIFY(window->property("tucked").toBool());
+        QTest::mouseMove(window, QPoint(5, window->height() - 5)); // not under the island when it comes down
+        backend.push("battery", R"({"text": "51%", "splash": 1})");
+        QTRY_VERIFY(!window->property("tucked").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 5000);
+        const uint note = notes.notify("Chat", 0, "", "Ana", "Hello", {}, {}, -1);
+        QTRY_VERIFY(!window->property("tucked").toBool());
+        notes.dismiss(note);
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 5000);
         settings.setEdgePressure(0);
 
         // Opened, it is out, whatever the setting; turned off, it stays.

@@ -28,7 +28,7 @@ void Settings::load() {
     m_compactBattery = object.value("compactBattery").toBool(false);
     m_glass = object.value("glass").toBool(false);
     m_hidden = object.value("hidden").toBool(false);
-    m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), 0, 3000);
+    m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
     m_iconSplash = object.value("iconSplash").toBool(false);
     m_accentBorder = object.value("accentBorder").toBool(false);
     m_animationTime = std::clamp(object.value("animationTime").toInt(100), 0, 300);
@@ -85,7 +85,7 @@ void Settings::setHidden(bool on) {
 }
 
 void Settings::setEdgePressure(int milliseconds) {
-    milliseconds = std::clamp(milliseconds, 0, 3000);
+    milliseconds = std::clamp(milliseconds, -1, 3000);
     if (milliseconds == m_edgePressure)
         return;
     m_edgePressure = milliseconds;

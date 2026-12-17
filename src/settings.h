@@ -18,7 +18,8 @@ class Settings : public QObject {
     // charger, a switch, the volume) or the pointer reaches the top edge.
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed)
     // Hidden, how long the pointer has to press on the top edge, in
-    // milliseconds, before the island comes down: 0 at once.
+    // milliseconds, before the island comes down: 0 at once, -1 never (it
+    // comes down only for a change or a notification, or from a key binding).
     Q_PROPERTY(int edgePressure READ edgePressure WRITE setEdgePressure NOTIFY changed)
     // A change of status (the charger, a switch, the volume) as an icon
     // alone, big in a squarer island, inside a ring when it has a meter.
