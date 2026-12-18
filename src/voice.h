@@ -8,6 +8,7 @@
 #include <QString>
 #include <QTimer>
 
+class QAudioDevice;
 class QAudioSource;
 class QIODevice;
 
@@ -79,6 +80,10 @@ private:
     void fail(const QString &why);
     void read();
     void stopRecording();
+    void record(const QAudioDevice &device);
+    // The sound playing, a little quieter while it listens, and back.
+    void duck();
+    void unduck();
     double threshold() const;
     QStringList transcriber(const QString &wav, double seconds, QString *program) const;
 
@@ -93,6 +98,11 @@ private:
     qint64 m_lastSpeech = -1; // when, in ms since it started
     double m_quiet = -1; // how loud the quiet is, learnt as it listens
     bool m_speaking = false;
+    QPointer<QProcess> m_echo; // the echo canceller, while music plays
+    QTimer m_echoWait;
+    QElapsedTimer m_echoWaited;
+    double m_ducked = -1; // the volume before, while turned down
+    double m_duckedTo = -1;
     QPointer<QProcess> m_transcriber;
     QString m_wav;
     QTimer m_settle; // sent or failed goes back to idle

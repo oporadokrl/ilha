@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
+#include <sys/prctl.h>
 
 namespace {
 
@@ -67,24 +69,82 @@ QString language() {
     return "auto";
 }
 
+QByteArray run(const QString &program, const QStringList &args) {
+    QProcess process;
+    process.start(program, args);
+    if (!process.waitForFinished(800))
+        return {};
+    return process.readAllStandardOutput();
+}
+
+// A device's volume from `wpctl get-volume` ("Volume: 0.40 [MUTED]"), or -1.
+double volumeOf(const QByteArray &out) {
+    bool number = false;
+    const double volume = out.simplified().split(' ').value(1).toDouble(&number);
+    return number ? volume : -1;
+}
+
+// Something is playing: a stream going to a speaker.
+bool playing() {
+    return !run("pactl", {"list", "short", "sink-inputs"}).trimmed().isEmpty();
+}
+
+QString duckFile() { return runtimeDir() + "/ilha-voice-volume"; }
+
+// The microphone, less what the speakers play: PipeWire's echo canceller
+// (WebRTC's, as calls use) on the speakers' monitor, as a source of its own
+// in a pipewire of its own, there only while it listens.
+const char *echoConf = R"(context.properties = { log.level = 0 }
+context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+context.modules = [
+  { name = libpipewire-module-rt flags = [ ifexists nofail ] }
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-echo-cancel
+    args = {
+      library.name = aec/libspa-aec-webrtc
+      monitor.mode = true
+      capture.props = { node.name = "ilha_voice_aec_capture" node.passive = true }
+      source.props = { node.name = "ilha_voice_aec" node.description = "Ilha voice" media.class = Audio/Source }
+    }
+  }
+]
+)";
+
 // "muted", "silent" (its volume at nothing), or "" when it can hear.
 QString deaf() {
-    QProcess wpctl;
-    wpctl.start("wpctl", {"get-volume", "@DEFAULT_AUDIO_SOURCE@"});
-    if (!wpctl.waitForFinished(800))
-        return {};
-    const QByteArray out = wpctl.readAllStandardOutput(); // "Volume: 0.40 [MUTED]"
+    const QByteArray out = run("wpctl", {"get-volume", "@DEFAULT_AUDIO_SOURCE@"});
     if (out.contains("MUTED"))
         return "muted";
-    const QList<QByteArray> words = out.simplified().split(' ');
-    bool number = false;
-    const double volume = words.value(1).toDouble(&number);
-    return number && volume < 0.01 ? "silent" : QString();
+    const double volume = volumeOf(out);
+    return volume >= 0 && volume < 0.01 ? "silent" : QString();
 }
 
 } // namespace
 
 Voice::Voice(QObject *parent) : QObject(parent) {
+    // The island went away while it had turned the sound down: back up.
+    if (QFile file(duckFile()); file.open(QIODevice::ReadOnly)) {
+        const double was = file.readAll().trimmed().toDouble();
+        if (was > 0)
+            run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(was, 'f', 2)});
+        file.remove();
+    }
+    m_echoWait.setInterval(50);
+    connect(&m_echoWait, &QTimer::timeout, this, [this] {
+        for (const QAudioDevice &device : QMediaDevices::audioInputs())
+            if (device.id() == "ilha_voice_aec") {
+                m_echoWait.stop();
+                record(device);
+                return;
+            }
+        // Not there in time: the microphone as it is.
+        if (m_echoWaited.elapsed() > 1500) {
+            m_echoWait.stop();
+            record(QMediaDevices::defaultAudioInput());
+        }
+    });
     m_settle.setSingleShot(true);
     connect(&m_settle, &QTimer::timeout, this, [this] { setState("idle"); });
     m_watch.setInterval(100);
@@ -149,7 +209,32 @@ void Voice::start() {
         fail(tr("The microphone's volume is at 0%"));
         return;
     }
-    const QAudioDevice device = QMediaDevices::defaultAudioInput();
+    m_pcm.clear();
+    m_speech = 0;
+    m_lastSpeech = -1;
+    m_quiet = -1;
+    m_speaking = false;
+    // Music playing: a little quieter while it listens, and taken out of
+    // what the microphone hears.
+    if (playing()) {
+        duck();
+        auto *echo = new QProcess(this);
+        m_echo = echo;
+        echo->setChildProcessModifier([] { prctl(PR_SET_PDEATHSIG, SIGTERM); });
+        echo->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        const QString conf = runtimeDir() + "/ilha-voice-echo.conf";
+        if (QFile file(conf); file.open(QIODevice::WriteOnly))
+            file.write(echoConf);
+        echo->start("pipewire", {"-c", conf});
+        m_echoWaited.start();
+        m_echoWait.start();
+        setState("listening");
+        return;
+    }
+    record(QMediaDevices::defaultAudioInput());
+}
+
+void Voice::record(const QAudioDevice &device) {
     if (device.isNull()) {
         fail(tr("No microphone"));
         return;
@@ -162,11 +247,6 @@ void Voice::start() {
         fail(tr("The microphone can't record speech"));
         return;
     }
-    m_pcm.clear();
-    m_speech = 0;
-    m_lastSpeech = -1;
-    m_quiet = -1;
-    m_speaking = false;
     m_source = new QAudioSource(device, format, this);
     m_source->setBufferSize(rate / 10 * 2); // a tenth of a second
     m_input = m_source->start();
@@ -234,6 +314,13 @@ void Voice::hear(const QByteArray &chunk) {
 
 void Voice::stopRecording() {
     m_watch.stop();
+    m_echoWait.stop();
+    if (m_echo) {
+        m_echo->terminate();
+        connect(m_echo, &QProcess::finished, m_echo, &QObject::deleteLater);
+        m_echo = nullptr;
+    }
+    unduck();
     if (m_source) {
         if (m_input)
             disconnect(m_input, nullptr, this, nullptr);
@@ -278,7 +365,8 @@ QStringList Voice::transcriber(const QString &wavPath, double seconds, QString *
     }
     const QString home = QDir::homePath();
     *program = QStandardPaths::findExecutable("whisper-cli");
-    for (const QString &path : {home + "/.local/bin/whisper-cli", home + "/.local/src/whisper.cpp/build/bin/whisper-cli"})
+    for (const QString &path : {home + "/.local/bin/whisper-cli", home + "/.local/src/whisper.cpp/build-vulkan/bin/whisper-cli",
+                                 home + "/.local/src/whisper.cpp/build/bin/whisper-cli"})
         if (program->isEmpty() && QFileInfo(path).isExecutable())
             *program = path;
     const QFileInfoList models =
@@ -411,4 +499,26 @@ QByteArray Voice::trim(const QByteArray &pcm, double speechLevel) {
     first = std::max<qsizetype>(0, first - pad);
     last = std::min(count, last + pad);
     return pcm.mid(first * 2, (last - first) * 2);
+}
+
+void Voice::duck() {
+    const double volume = volumeOf(run("wpctl", {"get-volume", "@DEFAULT_AUDIO_SINK@"}));
+    if (volume <= 0)
+        return;
+    m_ducked = volume;
+    m_duckedTo = std::round(volume * 40) / 100; // to 40% of what it was
+    if (QFile file(duckFile()); file.open(QIODevice::WriteOnly))
+        file.write(QByteArray::number(volume, 'f', 2));
+    run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(m_duckedTo, 'f', 2)});
+}
+
+void Voice::unduck() {
+    if (m_ducked < 0)
+        return;
+    // Only if no one changed it meanwhile.
+    const double now = volumeOf(run("wpctl", {"get-volume", "@DEFAULT_AUDIO_SINK@"}));
+    if (std::abs(now - m_duckedTo) < 0.015)
+        run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(m_ducked, 'f', 2)});
+    m_ducked = -1;
+    QFile::remove(duckFile());
 }
