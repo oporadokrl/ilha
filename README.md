@@ -151,6 +151,23 @@ ilha push build            # clear what was pushed
 
 Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on your machine, nothing in the cloud: `whisper-cli` on the `PATH` (or in `~/.local/bin`, or built in `~/.local/src/whisper.cpp`), and a model in `~/.local/share/ilha/whisper` (`ggml-small-q5_1.bin`, 190 MB, writes Portuguese well). Built with `-DGGML_VULKAN=ON` (in `build-vulkan`, preferred) it uses the GPU: on a Ryzen's Vega 8, 11 seconds of speech take 1.5 s, against 5 on its CPU. It speaks the language Omarchy is set to. With Silero's voice detection in `~/.local/share/ilha/whisper/vad` (`ggml-silero-v6.2.0.bin`, 900 KB, from `ggml-org/whisper-vad`), whisper reads only where someone speaks, and writes nothing for a noise rather than inventing words. Any other transcriber works through `ILHA_TRANSCRIBE`, a command given the path of a 16 kHz mono WAV that prints the text.
 
+## When the agent finishes, or needs you
+
+`hooks/claude-code` shows Claude Code in the island: a green splash when it finishes, and an orange one that stays while it waits for a permission or an answer, with the folder it works in. Copy it to `~/.config/ilha/hooks/` and add it to `~/.claude/settings.json`, beside any hooks already there:
+
+```json
+{"hooks": {
+  "Stop": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
+  "Notification": [{"matcher": "permission_prompt|elicitation_dialog", "hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
+  "PreToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
+  "PostToolUse": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
+  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
+  "SessionEnd": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}]
+}}
+```
+
+Other agents can do the same from their own hooks with `ilha push`.
+
 ## Writing a plugin
 
 A plugin is any executable in `~/.config/ilha/plugins/`. Ilha runs it for as long as Ilha itself runs. Whenever its status changes, the plugin prints one line on stdout:
