@@ -50,7 +50,9 @@ ApplicationWindow {
     // under it in place of the ones ahead; "" for none.
     property string monthDay: ""
     // Writing in a panel's field: the keys are its, not the island's.
-    readonly property bool typing: activeFocusItem !== null && activeFocusItem.objectName === "inputField"
+    readonly property bool typing: prompting || (activeFocusItem !== null && activeFocusItem.objectName === "inputField")
+    // Writing a prompt to the agent in the island (`ilha voice type`).
+    readonly property bool prompting: Voice.state === "typing"
     readonly property var panelItem: panelId === "" || banner !== null
         ? null : (items.find(item => item.id === panelId) || null)
 
@@ -327,13 +329,14 @@ ApplicationWindow {
     // moving away isn't the user dismissing it.
     onActiveChanged: if (!active) pinned = false
     // The keyboard only while it was opened on purpose.
-    onPinnedChanged: Surface.setKeyboard(win, pinned || voicing)
+    onPinnedChanged: Surface.setKeyboard(win, pinned || voicing, prompting)
+    onPromptingChanged: Surface.setKeyboard(win, pinned || voicing, prompting)
     // At the top of the screen or its foot, as the settings say.
     readonly property bool bottom: Settings.bottom
     onBottomChanged: Surface.setBottom(win, bottom)
     Component.onCompleted: Surface.setBottom(win, bottom)
     // Listening, Escape is there to take it back.
-    onVoicingChanged: Surface.setKeyboard(win, pinned || voicing)
+    onVoicingChanged: Surface.setKeyboard(win, pinned || voicing, prompting)
 
     // Only the island takes the pointer. While it grows the region is already
     // its final size, so the pointer never falls through the growing edge.
@@ -642,7 +645,7 @@ ApplicationWindow {
             }
             // Listening, a click sends it now; otherwise it puts it away.
             TapHandler {
-                enabled: win.voicing
+                enabled: win.voicing && !win.prompting
                 onTapped: Voice.state === "listening" ? Voice.finish() : Voice.cancel()
             }
 
@@ -1067,6 +1070,30 @@ ApplicationWindow {
                     anchors.rightMargin: 26
                     visible: !voiceView.hearing
                     spacing: 4
+                    TextField {
+                        id: promptField
+                        objectName: "promptField"
+                        Layout.fillWidth: true
+                        visible: win.prompting
+                        font.pixelSize: 14
+                        placeholderText: qsTr("Ask the agent…")
+                        // Gone, it lets go of the keys, or it would eat the next.
+                        onVisibleChanged: {
+                            if (visible) { clear(); forceActiveFocus() }
+                            else focus = false
+                        }
+                        onAccepted: Voice.send(text)
+                        Keys.onEscapePressed: Voice.cancel()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        opacity: 0.65
+                        visible: win.prompting
+                        text: qsTr("Enter to send, Esc to cancel")
+                    }
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -1087,6 +1114,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         font.pixelSize: 14
                         color: Voice.state === "failed" ? Theme.colors.red : Theme.shell.text
+                        visible: !win.prompting
                         text: Voice.text
                     }
                 }

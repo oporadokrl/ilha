@@ -90,5 +90,7 @@
   "Position": "Position",
   "Where on the screen the island sits.": "Where on the screen the island sits.",
   "Top": "Top",
-  "Bottom": "Bottom"
+  "Bottom": "Bottom",
+  "Ask the agent…": "Ask the agent…",
+  "Enter to send, Esc to cancel": "Enter to send, Esc to cancel"
 }

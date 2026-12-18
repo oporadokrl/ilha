@@ -1786,6 +1786,30 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         voice.cancel();
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
 
+        // Writing instead: the field takes the keys (S opens nothing), and
+        // Enter sends what was written.
+        const QString wrote = dir.path() + "/wrote";
+        plugin(dir.path(), "prompt-fake", "printf '%s' \"$1\" > " + wrote.toUtf8());
+        qputenv("ILHA_AGENT_PROMPT", (dir.path() + "/prompt-fake").toUtf8());
+        voice.type();
+        auto *field = item(window->contentItem(), "promptField");
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const char key : {'s', 'i'})
+            QTest::keyClick(window, key);
+        QCOMPARE(field->property("text").toString(), QString("si"));
+        QVERIFY(!window->property("settingsOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(voice.state(), QString("sent"));
+        QTRY_VERIFY(QFileInfo(wrote).size() == 2);
+        voice.type();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("text").toString(), QString());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(voice.state(), QString("idle"));
+        qunsetenv("ILHA_AGENT_PROMPT");
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
         // At the foot of the screen: it stands on the bottom of the window,
         // and hidden, waits below it.
         settings.setBottom(true);

@@ -114,11 +114,13 @@ void Surface::setInputRegion(QWindow *window, const QRectF &rect) {
         window->setMask(QRegion(rect.toAlignedRect()));
 }
 
-void Surface::setKeyboard(QWindow *window, bool on) {
+void Surface::setKeyboard(QWindow *window, bool on, bool exclusive) {
     if (!window || QGuiApplication::platformName() != "wayland")
         return;
     LayerShellQt::Window::get(window)->setKeyboardInteractivity(
-        on ? LayerShellQt::Window::KeyboardInteractivityOnDemand : LayerShellQt::Window::KeyboardInteractivityNone);
+        !on ? LayerShellQt::Window::KeyboardInteractivityNone
+        : exclusive ? LayerShellQt::Window::KeyboardInteractivityExclusive
+                    : LayerShellQt::Window::KeyboardInteractivityOnDemand);
     if (on)
         window->requestActivate();
 }

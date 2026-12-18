@@ -92,5 +92,7 @@
   "Position": "Posição",
   "Where on the screen the island sits.": "Onde a ilha fica na tela.",
   "Top": "Em cima",
-  "Bottom": "Embaixo"
+  "Bottom": "Embaixo",
+  "Ask the agent…": "Pergunte ao agente…",
+  "Enter to send, Esc to cancel": "Enter para enviar, Esc para cancelar"
 }

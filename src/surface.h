@@ -36,7 +36,8 @@ public:
     // Whether it takes the keyboard. Only while opened on purpose: with
     // Hyprland's focus following the mouse, a pointer passing over the bar
     // would otherwise take the keyboard from the window being typed in.
-    Q_INVOKABLE void setKeyboard(QWindow *window, bool on);
+    // Exclusive: the keyboard at once, for a field to write in.
+    Q_INVOKABLE void setKeyboard(QWindow *window, bool on, bool exclusive = false);
 
     // On Hyprland, keeps the island over the bar. Surfaces in one layer stack
     // in the order they were made, so a bar made again (the shell restarted)

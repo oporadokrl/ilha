@@ -58,6 +58,10 @@ public:
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void start();
     Q_INVOKABLE void finish();
+    // A field to write the prompt instead ("typing"); again, it closes.
+    Q_INVOKABLE void type();
+    // What was written, sent to the agent as what is said is.
+    Q_INVOKABLE void send(const QString &text);
     // Escape or a click away: nothing is sent.
     Q_INVOKABLE void cancel();
 
@@ -89,6 +93,7 @@ signals:
 private:
     void setState(const QString &state, const QString &text = {});
     void fail(const QString &why);
+    void deliver(const QString &prompt);
     void read();
     void stopRecording();
     void record(const QAudioDevice &device);

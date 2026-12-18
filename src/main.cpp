@@ -44,8 +44,8 @@ const char *usage = R"(Usage: ilha [command]
                           or open (or open and close) the island
   ilha dnd [on|off|toggle|status]
                           Do Not Disturb: banners stay away, except critical ones
-  ilha voice <toggle|start|stop|cancel>
-                          Speak a prompt to the default coding agent (F9)
+  ilha voice <toggle|start|stop|type|cancel>
+                          Speak a prompt to the coding agent, or write it (type)
   ilha --help             Show this help
   ilha --version          Show the version
 
@@ -82,10 +82,12 @@ QByteArray answer(Notifications &notifications, Voice &voice, const QByteArray &
             voice.start();
         else if (how == "stop")
             voice.finish();
+        else if (how == "type")
+            voice.type();
         else if (how == "cancel")
             voice.cancel();
         else
-            return "error: voice takes toggle, start, stop or cancel";
+            return "error: voice takes toggle, start, stop, type or cancel";
         return "ok";
     }
     if (line == "notify act")
@@ -175,7 +177,7 @@ int main(int argc, char *argv[]) {
         for (int i = 2; i < argc; ++i)
             line += " " + QByteArray(argv[i]);
         if (command == "voice" && argc != 3) {
-            fputs("usage: ilha voice <toggle|start|stop|cancel>\n", stderr);
+            fputs("usage: ilha voice <toggle|start|stop|type|cancel>\n", stderr);
             return 1;
         }
         if (command == "notify" && argc != 3) {

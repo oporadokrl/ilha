@@ -435,13 +435,7 @@ void Voice::transcribe(const QByteArray &pcm) {
             fail(tr("Didn't catch that"));
             return;
         }
-        QStringList command = promptCommand(m_agent, said);
-        const QString program = command.takeFirst();
-        if (!QProcess::startDetached(program, command)) {
-            fail(tr("Couldn't open the agent"));
-            return;
-        }
-        setState("sent", said);
+        deliver(said);
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart || m_transcriber != process)
@@ -455,6 +449,31 @@ void Voice::transcribe(const QByteArray &pcm) {
     QTimer::singleShot(90000, process, [process] { process->kill(); });
     setState("transcribing");
     process->start(program, args);
+}
+
+void Voice::deliver(const QString &prompt) {
+    QStringList command = promptCommand(m_agent, prompt);
+    const QString program = command.takeFirst();
+    if (!QProcess::startDetached(program, command)) {
+        fail(tr("Couldn't open the agent"));
+        return;
+    }
+    setState("sent", prompt);
+}
+
+void Voice::type() {
+    if (m_state == "typing") {
+        cancel();
+        return;
+    }
+    cancel(); // whatever was being heard or written down is dropped
+    setState("typing");
+}
+
+void Voice::send(const QString &text) {
+    const QString prompt = text.trimmed();
+    if (m_state == "typing" && !prompt.isEmpty())
+        deliver(prompt);
 }
 
 QString Voice::clean(const QString &output) {
