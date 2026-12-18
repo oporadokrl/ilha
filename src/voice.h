@@ -29,6 +29,8 @@ class Voice : public QObject {
     // How loud the microphone is, 0 to 1, smoothed, while listening.
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(QString text READ text NOTIFY stateChanged)
+    // A voice is coming in, over the microphone's own quiet, now.
+    Q_PROPERTY(bool speaking READ speaking NOTIFY speakingChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
 
 public:
@@ -38,6 +40,7 @@ public:
     QString state() const { return m_state; }
     double level() const { return m_level; }
     QString text() const { return m_text; }
+    bool speaking() const { return m_speaking; }
     bool active() const { return m_state != QLatin1String("idle"); }
 
     // Listening: ends it and sends what was said. Otherwise: starts.
@@ -50,6 +53,9 @@ public:
     // What was recorded, as 16-bit 16 kHz mono samples: written down and
     // sent, if there is speech in it. The tests give it their own.
     void transcribe(const QByteArray &pcm);
+    // What the microphone just gave, 16-bit 16 kHz mono: is it a voice, and
+    // how loud. The tests give it their own.
+    void hear(const QByteArray &chunk);
 
     // The transcriber's output made a prompt: one line, without whisper's
     // marks ([BLANK_AUDIO], (música)) and the captions it invents on silence.
@@ -57,7 +63,7 @@ public:
 
     // The samples without the quiet before and after speaking, but for a
     // little of it either side: less for whisper to read.
-    static QByteArray trim(const QByteArray &pcm);
+    static QByteArray trim(const QByteArray &pcm, double speechLevel = 0.02);
 
     // A state to look at, without a microphone (`omarchy agent look app`
     // with OMARCHY_LOOK_VOICE): listening at a level, or done with a text.
@@ -66,12 +72,14 @@ public:
 signals:
     void stateChanged();
     void levelChanged();
+    void speakingChanged();
 
 private:
     void setState(const QString &state, const QString &text = {});
     void fail(const QString &why);
     void read();
     void stopRecording();
+    double threshold() const;
     QStringList transcriber(const QString &wav, double seconds, QString *program) const;
 
     QString m_state = QStringLiteral("idle");
@@ -83,6 +91,8 @@ private:
     QElapsedTimer m_started;
     qint64 m_speech = 0; // ms of speech heard
     qint64 m_lastSpeech = -1; // when, in ms since it started
+    double m_quiet = -1; // how loud the quiet is, learnt as it listens
+    bool m_speaking = false;
     QPointer<QProcess> m_transcriber;
     QString m_wav;
     QTimer m_settle; // sent or failed goes back to idle

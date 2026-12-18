@@ -80,5 +80,7 @@
   "Couldn't write down what was said": "Couldn't write down what was said",
   "No transcriber: install whisper.cpp (see the README)": "No transcriber: install whisper.cpp (see the README)",
   "Didn't catch that": "Didn't catch that",
-  "Couldn't open the agent": "Couldn't open the agent"
+  "Couldn't open the agent": "Couldn't open the agent",
+  "I hear you": "I hear you",
+  "The microphone's volume is at 0%": "The microphone's volume is at 0%"
 }

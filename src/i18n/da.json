@@ -80,5 +80,7 @@
   "Couldn't write down what was said": "Kunne ikke skrive det sagte ned",
   "No transcriber: install whisper.cpp (see the README)": "Ingen transskribering: installer whisper.cpp (se README)",
   "Didn't catch that": "Det fangede jeg ikke",
-  "Couldn't open the agent": "Kunne ikke åbne agenten"
+  "Couldn't open the agent": "Kunne ikke åbne agenten",
+  "I hear you": "Jeg hører dig",
+  "The microphone's volume is at 0%": "Mikrofonens lydstyrke er på 0%"
 }

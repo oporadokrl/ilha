@@ -82,5 +82,7 @@
   "Couldn't write down what was said": "Não foi possível transcrever a fala",
   "No transcriber: install whisper.cpp (see the README)": "Sem transcritor: instale o whisper.cpp (veja o README)",
   "Didn't catch that": "Não entendi",
-  "Couldn't open the agent": "Não foi possível abrir o agente"
+  "Couldn't open the agent": "Não foi possível abrir o agente",
+  "I hear you": "Estou ouvindo você",
+  "The microphone's volume is at 0%": "O volume do microfone está em 0%"
 }

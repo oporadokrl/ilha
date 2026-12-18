@@ -17,8 +17,12 @@
 namespace {
 
 constexpr int rate = 16000;
-// Louder than this, as a share of full scale, is speech.
-constexpr double speechLevel = 0.02;
+// Speech is this much louder than the quiet the microphone hears (its hiss,
+// a fan), which it learns as it listens: 9 dB. Never under this, as a share
+// of full scale, so a silent line isn't speech.
+constexpr double overQuiet = 2.8;
+constexpr double leastLevel = 0.004;
+constexpr qsizetype window = rate / 50; // 20 ms
 constexpr qint64 pauseMs = 1500; // after speaking, this quiet ends it
 constexpr qint64 nothingMs = 8000; // nothing said this long: it gives up
 constexpr qint64 longestMs = 60000;
@@ -63,15 +67,19 @@ QString language() {
     return "auto";
 }
 
-bool muted() {
-    QProcess pactl;
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert("LC_ALL", "C");
-    pactl.setProcessEnvironment(env);
-    pactl.start("pactl", {"get-source-mute", "@DEFAULT_SOURCE@"});
-    if (!pactl.waitForFinished(800))
-        return false;
-    return pactl.readAllStandardOutput().contains("yes");
+// "muted", "silent" (its volume at nothing), or "" when it can hear.
+QString deaf() {
+    QProcess wpctl;
+    wpctl.start("wpctl", {"get-volume", "@DEFAULT_AUDIO_SOURCE@"});
+    if (!wpctl.waitForFinished(800))
+        return {};
+    const QByteArray out = wpctl.readAllStandardOutput(); // "Volume: 0.40 [MUTED]"
+    if (out.contains("MUTED"))
+        return "muted";
+    const QList<QByteArray> words = out.simplified().split(' ');
+    bool number = false;
+    const double volume = words.value(1).toDouble(&number);
+    return number && volume < 0.01 ? "silent" : QString();
 }
 
 } // namespace
@@ -112,6 +120,10 @@ void Voice::setState(const QString &state, const QString &text) {
         m_level = 0;
         emit levelChanged();
     }
+    if (state != "listening" && m_speaking) {
+        m_speaking = false;
+        emit speakingChanged();
+    }
     emit stateChanged();
 }
 
@@ -130,8 +142,11 @@ void Voice::toggle() {
 void Voice::start() {
     if (m_state == "listening" || m_state == "transcribing")
         return;
-    if (muted()) {
+    if (const QString why = deaf(); why == "muted") {
         fail(tr("The microphone is muted"));
+        return;
+    } else if (why == "silent") {
+        fail(tr("The microphone's volume is at 0%"));
         return;
     }
     const QAudioDevice device = QMediaDevices::defaultAudioInput();
@@ -150,6 +165,8 @@ void Voice::start() {
     m_pcm.clear();
     m_speech = 0;
     m_lastSpeech = -1;
+    m_quiet = -1;
+    m_speaking = false;
     m_source = new QAudioSource(device, format, this);
     m_source->setBufferSize(rate / 10 * 2); // a tenth of a second
     m_input = m_source->start();
@@ -168,24 +185,50 @@ void Voice::start() {
 void Voice::read() {
     if (!m_input)
         return;
-    const QByteArray chunk = m_input->readAll();
+    hear(m_input->readAll());
+}
+
+void Voice::hear(const QByteArray &chunk) {
     if (chunk.size() < 2)
         return;
+    if (!m_started.isValid())
+        m_started.start();
     m_pcm += chunk;
     const auto *samples = reinterpret_cast<const qint16 *>(chunk.constData());
     const qsizetype count = chunk.size() / 2;
-    double sum = 0;
-    for (qsizetype i = 0; i < count; ++i)
-        sum += double(samples[i]) * samples[i];
-    const double rms = std::sqrt(sum / count) / 32768.0;
-    if (rms > speechLevel) {
-        m_speech += count * 1000 / rate;
-        m_lastSpeech = m_started.elapsed();
+    double loudest = 0;
+    for (qsizetype from = 0; from < count; from += window) {
+        const qsizetype to = std::min(count, from + window);
+        double sum = 0;
+        for (qsizetype i = from; i < to; ++i)
+            sum += double(samples[i]) * samples[i];
+        const double rms = std::sqrt(sum / double(to - from)) / 32768.0;
+        loudest = std::max(loudest, rms);
+        // The quiet: down at once to anything quieter, up only slowly, so
+        // speaking doesn't become the quiet.
+        if (m_quiet < 0)
+            m_quiet = rms;
+        else if (rms < m_quiet)
+            m_quiet = m_quiet * 0.7 + rms * 0.3;
+        else
+            m_quiet += (rms - m_quiet) * 0.0015;
+        if (rms > threshold()) {
+            m_speech += (to - from) * 1000 / rate;
+            m_lastSpeech = m_started.elapsed();
+        }
     }
-    // As loud as it sounds: -50 dB is nothing, -10 dB all of it. Up at once,
-    // down gently, so the island breathes with the voice.
-    const double target = std::clamp((20 * std::log10(std::max(rms, 1e-6)) + 50) / 40, 0.0, 1.0);
+    // Speaking until a beat after the voice stops, so it doesn't flicker
+    // between words.
+    const bool speaking = m_lastSpeech >= 0 && m_started.elapsed() - m_lastSpeech < 350;
+    // How far over the quiet it is: the quiet is nothing, 30 dB over it all
+    // of it. Up at once, down gently, so the island breathes with the voice.
+    const double over = 20 * std::log10(std::max(loudest, 1e-6) / std::max(m_quiet, 1e-6));
+    const double target = std::clamp((over - 3) / 27, 0.0, 1.0);
     m_level = target > m_level ? target : m_level * 0.75 + target * 0.25;
+    if (speaking != m_speaking) {
+        m_speaking = speaking;
+        emit speakingChanged();
+    }
     emit levelChanged();
 }
 
@@ -211,7 +254,7 @@ void Voice::finish() {
         fail(tr("Didn't hear anything"));
         return;
     }
-    transcribe(trim(m_pcm));
+    transcribe(trim(m_pcm, threshold()));
     m_pcm.clear();
 }
 
@@ -337,13 +380,18 @@ void Voice::preview(const QString &state, double level, const QString &text) {
     emit levelChanged();
     m_state = state;
     m_text = text;
+    m_speaking = state == "listening" && level > 0.3;
+    emit speakingChanged();
     emit stateChanged();
 }
 
-QByteArray Voice::trim(const QByteArray &pcm) {
+double Voice::threshold() const {
+    return std::max(leastLevel, std::max(m_quiet, 0.0) * overQuiet);
+}
+
+QByteArray Voice::trim(const QByteArray &pcm, double speechLevel) {
     const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
     const qsizetype count = pcm.size() / 2;
-    const qsizetype window = rate / 50; // 20 ms
     auto loud = [&](qsizetype from) {
         double sum = 0;
         const qsizetype to = std::min(count, from + window);

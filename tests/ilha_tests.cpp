@@ -315,6 +315,29 @@ private slots:
         QCOMPARE(trimmed.size() / 2, 16000 + 2 * 4800);
     }
 
+    void aVoiceIsHeardOverTheMicrophonesOwnHiss() {
+        // A loud hiss, as a microphone with its gain up gives: not a voice,
+        // and the island stays calm. Then someone speaks over it.
+        auto sound = [](double loudness, int ms) {
+            QByteArray pcm(16 * ms * 2, '\0');
+            auto *samples = reinterpret_cast<qint16 *>(pcm.data());
+            for (int i = 0; i < 16 * ms; ++i)
+                samples[i] = qint16((i % 2 ? 1 : -1) * loudness * 32767 * (0.8 + 0.4 * ((i * 7919) % 100) / 100.0));
+            return pcm;
+        };
+        Voice voice;
+        QSignalSpy spoke(&voice, &Voice::speakingChanged);
+        for (int i = 0; i < 20; ++i)
+            voice.hear(sound(0.06, 50));
+        QVERIFY(!voice.speaking());
+        QVERIFY(voice.level() < 0.2);
+        for (int i = 0; i < 6; ++i)
+            voice.hear(sound(0.5, 50));
+        QVERIFY(voice.speaking());
+        QVERIFY(voice.level() > 0.5);
+        QCOMPARE(spoke.count(), 1);
+    }
+
     void whatIsSaidGoesToTheAgentAsOnePrompt() {
         QTemporaryDir dir;
         const QString sent = dir.path() + "/sent";

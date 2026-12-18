@@ -457,7 +457,7 @@ ApplicationWindow {
             y: island.y - 14
             width: island.width + 28
             height: island.height + 28
-            opacity: win.voicing && win.glass ? (Voice.state === "listening" ? 0.6 + Voice.level * 0.4 : 0.55) : 0
+            opacity: win.voicing && win.glass ? (Voice.state !== "listening" ? 0.55 : Voice.speaking ? 0.6 + Voice.level * 0.4 : 0.3) : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: 180 * win.motion } }
             property real angle: 0
@@ -839,7 +839,7 @@ ApplicationWindow {
 
                 // How much the voice moves them: with the level, listening;
                 // a ripple, writing it down; still, done.
-                property real amplitude: Voice.state === "listening" ? 0.12 + Voice.level * 0.88
+                property real amplitude: Voice.state === "listening" ? (Voice.speaking ? 0.25 + Voice.level * 0.75 : 0.06 + Voice.level * 0.2)
                     : Voice.state === "transcribing" ? 0.1 : 0
                 Behavior on amplitude { NumberAnimation { duration: 110 } }
 
@@ -848,12 +848,15 @@ ApplicationWindow {
                     objectName: "voiceWaves"
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 26
+                    anchors.leftMargin: 56
                     anchors.rightMargin: 26
                     anchors.top: parent.top
                     height: 56
                     anchors.topMargin: 8
                     visible: !win.glass && voiceView.hearing
+                    // Waiting for a voice, faint; hearing one, bright.
+                    opacity: Voice.speaking || Voice.state === "transcribing" ? 1 : 0.45
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
                     property real phase: 0
                     readonly property var strands: [
                         { color: Theme.accent, frequency: 1.6, speed: 1.0, weight: 1 },
@@ -862,7 +865,7 @@ ApplicationWindow {
                     ]
                     FrameAnimation {
                         running: waves.visible
-                        onTriggered: { waves.phase += frameTime * 5; waves.requestPaint() }
+                        onTriggered: { waves.phase += frameTime * (Voice.speaking ? 6 : 2.5); waves.requestPaint() }
                     }
                     onPaint: {
                         const ctx = getContext("2d");
@@ -894,6 +897,8 @@ ApplicationWindow {
                     width: 300
                     height: 56
                     visible: win.glass && voiceView.hearing
+                    opacity: Voice.speaking || Voice.state === "transcribing" ? 1 : 0.5
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
                     property real phase: 0
                     FrameAnimation {
                         running: orb.visible
@@ -936,6 +941,65 @@ ApplicationWindow {
                     }
                 }
 
+                // The microphone, at the left: it lights up and beats with the
+                // voice while it hears one.
+                Item {
+                    objectName: "voiceMic"
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.verticalCenter: waves.verticalCenter
+                    width: 34
+                    height: 34
+                    visible: Voice.state === "listening"
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        height: width
+                        radius: width / 2
+                        color: Theme.accent
+                        opacity: Voice.speaking ? 0.3 : 0
+                        scale: Voice.speaking ? 1 + Voice.level * 0.6 : 0.6
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on scale { NumberAnimation { duration: 90 } }
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: Voice.speaking ? Theme.accent : win.controlFill
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Label {
+                            anchors.centerIn: parent
+                            textFormat: Text.PlainText
+                            text: "\u{F036C}"
+                            font.pixelSize: 15
+                            color: Voice.speaking ? Theme.accentForeground : Theme.shell.text
+                        }
+                    }
+                    // Waiting, it breathes, so it is plainly on.
+                    SequentialAnimation on opacity {
+                        running: Voice.state === "listening" && !Voice.speaking
+                        loops: Animation.Infinite
+                        alwaysRunToEnd: true
+                        NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                // Hearing a voice, the island's edge lights up with it.
+                Rectangle {
+                    objectName: "voiceEdge"
+                    parent: island
+                    anchors.fill: parent
+                    radius: island.radius
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Theme.accent
+                    opacity: Voice.speaking ? 0.45 + Voice.level * 0.55 : 0
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                }
+
                 Label {
                     objectName: "voiceHint"
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -944,8 +1008,13 @@ ApplicationWindow {
                     visible: voiceView.hearing
                     textFormat: Text.PlainText
                     font.pixelSize: 11
-                    opacity: 0.65
-                    text: Voice.state === "transcribing" ? qsTr("Writing it down…") : qsTr("Listening… F9 to send, Esc to cancel")
+                    font.weight: Voice.speaking ? Font.DemiBold : Font.Normal
+                    color: Voice.speaking ? Theme.accent : Theme.shell.text
+                    opacity: Voice.speaking ? 1 : 0.65
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    text: Voice.state === "transcribing" ? qsTr("Writing it down…")
+                        : Voice.speaking ? qsTr("I hear you")
+                        : qsTr("Listening… F9 to send, Esc to cancel")
                 }
 
                 // What was heard and sent, or why nothing was.
