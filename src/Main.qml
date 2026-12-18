@@ -509,6 +509,24 @@ ApplicationWindow {
             }
         }
 
+        // A soft shadow that lifts the island off what is behind it. Not under
+        // glass, which would show it through.
+        RectangularShadow {
+            x: island.x
+            y: island.y
+            width: island.width
+            height: island.height
+            scale: island.scale
+            transformOrigin: island.transformOrigin
+            radius: island.radius
+            blur: win.expanded ? 28 : 14
+            offset.y: win.bottom ? -2 : 4
+            color: Qt.rgba(0, 0, 0, Theme.light ? 0.22 : 0.42)
+            opacity: win.glass ? 0 : island.opacity
+            visible: opacity > 0
+            Behavior on blur { NumberAnimation { duration: 320 * win.motion; easing.type: Easing.OutCubic } }
+        }
+
         Rectangle {
             id: island
             objectName: "island"
@@ -518,10 +536,10 @@ ApplicationWindow {
             // How far it has slid out of sight, 0 to 1: only this moves, so the
             // island grows from its edge with nothing lagging behind.
             property real slide: win.tucked ? 1 : 0
-            Behavior on slide { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
+            Behavior on slide { NumberAnimation { duration: 460 * win.motion; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1] } }
             y: win.bottom ? win.height - height + slide * (height + 8) : -slide * (height + 8)
             opacity: win.tucked ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 200 * win.motion } }
+            Behavior on opacity { NumberAnimation { duration: 320 * win.motion; easing.type: Easing.OutCubic } }
 
             readonly property real compactHeight: 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
@@ -548,7 +566,7 @@ ApplicationWindow {
             property real corner: win.expanded ? Math.max(Theme.radius, 16) : win.iconSplashing ? 40 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
-            Behavior on corner { NumberAnimation { duration: (win.expanded ? 140 : 420) * win.motion; easing.type: Easing.OutCubic } }
+            Behavior on corner { NumberAnimation { duration: (win.expanded ? 220 : 480) * win.motion; easing.type: Easing.OutCubic } }
             radius: Math.min(height / 2, corner)
             // Drawn as the shell draws its notifications: their surface, and
             // once open their border, which follows Hyprland's active border.
@@ -580,8 +598,8 @@ ApplicationWindow {
             // past where it is going before it settles; shrinking back to the
             // capsule, softer and slower, easing out with no bounce.
             readonly property bool growing: win.expanded || win.splashing || win.voicing
-            readonly property real springStiffness: growing ? 4.5 : 2
-            readonly property real springDamping: 0.3
+            readonly property real springStiffness: growing ? 3.2 : 1.7
+            readonly property real springDamping: growing ? 0.27 : 0.32
             // The animation time in the settings stretches the spring's own
             // time: four times the mass and twice the damping take twice as
             // long, with the same bounce. None at all, it jumps.
@@ -595,6 +613,13 @@ ApplicationWindow {
             }
 
             HoverHandler { id: hover }
+            // Under the pointer it swells a little; pressed, it gives.
+            transformOrigin: win.bottom ? Item.Bottom : Item.Top
+            scale: win.expanded || win.voicing ? 1 : press.pressed ? 0.95 : hover.hovered ? 1.05 : 1
+            Behavior on scale {
+                enabled: win.motion > 0
+                SpringAnimation { spring: 4; damping: 0.28; mass: win.motion; epsilon: 0.002 }
+            }
             // The wheel, closed: the volume, or the next song while one plays,
             // as the plugins that ask for it decide. A notch is 120.
             WheelHandler {
@@ -611,6 +636,7 @@ ApplicationWindow {
                 }
             }
             TapHandler {
+                id: press
                 enabled: !win.expanded && !win.voicing
                 onTapped: win.expand()
             }
@@ -627,6 +653,8 @@ ApplicationWindow {
             RowLayout {
                 id: compact
                 objectName: "compact"
+                layer.enabled: opacity > 0 && opacity < 1
+                layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - compact.opacity }
                 anchors.centerIn: parent
                 spacing: 8
                 opacity: win.expanded || win.splashing || win.voicing ? 0 : 1
@@ -713,6 +741,8 @@ ApplicationWindow {
             RowLayout {
                 id: splashView
                 objectName: "splash"
+                layer.enabled: opacity > 0 && opacity < 1
+                layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - splashView.opacity }
                 anchors.fill: parent
                 anchors.leftMargin: 30
                 anchors.rightMargin: 34
@@ -838,6 +868,8 @@ ApplicationWindow {
             Item {
                 id: voiceView
                 objectName: "voiceView"
+                layer.enabled: opacity > 0 && opacity < 1
+                layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - voiceView.opacity }
                 anchors.fill: parent
                 opacity: win.voicing ? 1 : 0
                 visible: opacity > 0
@@ -1064,6 +1096,8 @@ ApplicationWindow {
             Flickable {
                 id: list
                 objectName: "list"
+                layer.enabled: opacity > 0 && opacity < 1
+                layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - list.opacity }
                 // Its open width, whatever the island's width on the way: the
                 // tiles never squeeze as it shrinks, the edge just clips them.
                 anchors.top: parent.top
@@ -1194,6 +1228,21 @@ ApplicationWindow {
                                 readonly property int rowIndex: win.noteRows.length + index
                                 readonly property bool chosen: rowIndex === win.selected
                                 objectName: "tile"
+                                // Opening, they rise into place one after the other.
+                                property real arrived: win.expanded ? 1 : 0
+                                Behavior on arrived {
+                                    enabled: win.motion > 0
+                                    SequentialAnimation {
+                                        PauseAnimation { duration: (win.expanded ? 60 + tile.index * 28 : 0) * win.motion }
+                                        NumberAnimation { duration: (win.expanded ? 420 : 120) * win.motion; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                                    }
+                                }
+                                opacity: Math.min(1, arrived)
+                                transform: Translate { y: (1 - tile.arrived) * (win.bottom ? -14 : 14) }
+                                property real give: tileTap.pressed ? 0.94 : 1
+                                Behavior on give { NumberAnimation { duration: 160 * win.motion; easing.type: Easing.OutCubic } }
+                                scale: give * (0.9 + 0.1 * arrived)
+                                Behavior on color { ColorAnimation { duration: 180 * win.motion } }
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 Layout.preferredHeight: 84
@@ -1209,6 +1258,7 @@ ApplicationWindow {
                                     onHoveredChanged: if (hovered) { win.selected = tile.rowIndex; win.byKeyboard = false }
                                 }
                                 TapHandler {
+                                    id: tileTap
                                     onTapped: {
                                         win.selected = tile.rowIndex
                                         win.openTile(tile.modelData)
