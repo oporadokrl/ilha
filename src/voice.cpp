@@ -5,6 +5,7 @@
 #include <QAudioSource>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QMediaDevices>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -12,6 +13,7 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <csignal>
 #include <sys/prctl.h>
@@ -433,11 +435,9 @@ void Voice::transcribe(const QByteArray &pcm) {
             fail(tr("Didn't catch that"));
             return;
         }
-        const QString given = qEnvironmentVariable("ILHA_AGENT_PROMPT");
-        QStringList command = QProcess::splitCommand(given.isEmpty() ? QStringLiteral("omarchy-agent-prompt") : given);
+        QStringList command = promptCommand(m_agent, said);
         const QString program = command.takeFirst();
-        // One argument, as said: never through a shell.
-        if (!QProcess::startDetached(program, command << said)) {
+        if (!QProcess::startDetached(program, command)) {
             fail(tr("Couldn't open the agent"));
             return;
         }
@@ -537,4 +537,61 @@ void Voice::unduck() {
         run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(m_ducked, 'f', 2)});
     m_ducked = -1;
     QFile::remove(duckFile());
+}
+
+void Voice::findAgents() {
+    if (m_finding > 0)
+        return;
+    // The agents Omarchy knows, from its own script: their ids from its
+    // arguments line, their names from where it names them.
+    const QString script = QStandardPaths::findExecutable("omarchy-default-agent");
+    QFile file(script);
+    if (script.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return;
+    const QString text = QString::fromUtf8(file.readAll());
+    const QString args = QRegularExpression(R"(^# omarchy:args=\[(.*)\]$)", QRegularExpression::MultilineOption)
+                             .match(text).captured(1);
+    QHash<QString, QString> names;
+    static const QRegularExpression named(R"re(agent="([a-z0-9-]+)"; name="([^"]+)")re");
+    for (auto it = named.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        names.insert(match.captured(1), match.captured(2));
+    }
+    const QStringList ids = args.split('|', Qt::SkipEmptyParts);
+    auto found = std::make_shared<QHash<int, QVariantMap>>();
+    m_finding = int(ids.size());
+    // Whether each is installed, as the agents panel asks, all at once.
+    for (int i = 0; i < ids.size(); ++i) {
+        const QString id = ids[i].trimmed();
+        auto *process = new QProcess(this);
+        connect(process, &QProcess::finished, this, [this, process, found, i, id, names, count = ids.size()](int code) {
+            process->deleteLater();
+            if (code == 0 && QRegularExpression("^[a-z0-9-]+$").match(id).hasMatch())
+                found->insert(i, QVariantMap{{"id", id}, {"name", names.value(id, id)}});
+            if (--m_finding > 0)
+                return;
+            QVariantList agents;
+            for (int j = 0; j < count; ++j)
+                if (found->contains(j))
+                    agents << found->value(j);
+            m_agents = agents;
+            emit agentsChanged();
+        });
+        connect(process, &QProcess::errorOccurred, process, [this, process](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                --m_finding;
+                process->deleteLater();
+            }
+        });
+        process->start(script, {"--installed", id});
+    }
+}
+
+QStringList Voice::promptCommand(const QString &agent, const QString &said) {
+    const QString given = qEnvironmentVariable("ILHA_AGENT_PROMPT");
+    QStringList command = !given.isEmpty() ? QProcess::splitCommand(given)
+        : agent.isEmpty() ? QStringList{"omarchy-agent-prompt"}
+        : QStringList{"omarchy-agent", "--agent", agent, "--prompt"};
+    // What was said, as one argument: never through a shell.
+    return command << said;
 }

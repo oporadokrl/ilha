@@ -338,6 +338,23 @@ private slots:
         QCOMPARE(spoke.count(), 1);
     }
 
+    void theVoiceGoesToTheFavoriteOrTheAgentChosen() {
+        QTemporaryDir dir;
+        {
+            Settings settings(dir.path());
+            QCOMPARE(settings.voiceAgent(), QString());
+            settings.setVoiceAgent("codex");
+            settings.setVoiceAgent("rm -rf"); // not an agent's id: the favorite
+            QCOMPARE(settings.voiceAgent(), QString());
+            settings.setVoiceAgent("codex");
+        }
+        QCOMPARE(Settings(dir.path()).voiceAgent(), QString("codex"));
+        qunsetenv("ILHA_AGENT_PROMPT");
+        QCOMPARE(Voice::promptCommand("", "Fix it"), QStringList({"omarchy-agent-prompt", "Fix it"}));
+        QCOMPARE(Voice::promptCommand("codex", "Fix it"),
+                 QStringList({"omarchy-agent", "--agent", "codex", "--prompt", "Fix it"}));
+    }
+
     void whatIsSaidGoesToTheAgentAsOnePrompt() {
         QTemporaryDir dir;
         const QString sent = dir.path() + "/sent";
@@ -1970,6 +1987,11 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         auto *storeButton = item(window->contentItem(), "storeButton");
         QVERIFY(storeButton);
         QTest::qWait(1000);
+        // The settings are taller than the window: scrolled to their foot.
+        auto *list = item(window->contentItem(), "list");
+        QVERIFY(list);
+        list->setProperty("contentY", std::max(0.0, list->property("contentHeight").toReal() - list->height()));
+        QTest::qWait(100);
         QTest::mouseClick(window, Qt::LeftButton, {}, storeButton->mapToScene(QPointF(storeButton->width() / 2, storeButton->height() / 2)).toPoint());
         QTRY_VERIFY(window->property("storeOpen").toBool());
         QTRY_VERIFY(item(window->contentItem(), "storeView")->isVisible());

@@ -247,6 +247,8 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     Store store(backend.pluginDirectory());
     Voice voice;
+    voice.setAgent(settings.voiceAgent());
+    QObject::connect(&settings, &Settings::changed, &voice, [&] { voice.setAgent(settings.voiceAgent()); });
     Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store, &voice});
     engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.loadFromModule("Ilha", "Main");

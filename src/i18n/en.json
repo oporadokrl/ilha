@@ -82,5 +82,9 @@
   "Didn't catch that": "Didn't catch that",
   "Couldn't open the agent": "Couldn't open the agent",
   "I hear you": "I hear you",
-  "The microphone's volume is at 0%": "The microphone's volume is at 0%"
+  "The microphone's volume is at 0%": "The microphone's volume is at 0%",
+  "Voice agent": "Voice agent",
+  "Favorite": "Favorite",
+  "Sent to %1": "Sent to %1",
+  "Where what you say after F9 goes.": "Where what you say after F9 goes."
 }

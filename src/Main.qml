@@ -34,7 +34,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible
     readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing
     // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
     // listens, writes it down and says where it went, over anything else.
@@ -1034,7 +1034,8 @@ ApplicationWindow {
                         font.pixelSize: 11
                         opacity: 0.65
                         visible: Voice.state === "sent"
-                        text: qsTr("Sent to the favorite agent")
+                        text: Settings.voiceAgent === "" ? qsTr("Sent to the favorite agent")
+                            : qsTr("Sent to %1").arg((Voice.agents.find(agent => agent.id === Settings.voiceAgent) || { name: Settings.voiceAgent }).name)
                     }
                     Label {
                         objectName: "voiceText"
@@ -1850,6 +1851,7 @@ ApplicationWindow {
                             }
                         }
 
+
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
@@ -1984,6 +1986,60 @@ ApplicationWindow {
                                 Connections {
                                     target: alertTime.popup
                                     function onOpened() { alertTime.popup.forceActiveFocus() }
+                                }
+                            }
+                        }
+
+                        // Where what is said to the island (F9) goes.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            // The agents installed here, asked each time the
+                            // settings open: one may have come or gone.
+                            onVisibleChanged: if (visible) Voice.findAgents()
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Voice agent")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Where what you say after F9 goes.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: voiceAgent
+                                objectName: "voiceAgent"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: Theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                // The favorite first, then each installed one; one
+                                // chosen before but gone since still shows.
+                                readonly property var choices: {
+                                    const list = [{ id: "", name: qsTr("Favorite") }].concat(Voice.agents)
+                                    if (Settings.voiceAgent !== "" && !list.some(agent => agent.id === Settings.voiceAgent))
+                                        list.push({ id: Settings.voiceAgent, name: Settings.voiceAgent })
+                                    return list
+                                }
+                                model: choices.map(agent => agent.name)
+                                currentIndex: Math.max(0, choices.findIndex(agent => agent.id === Settings.voiceAgent))
+                                onActivated: index => Settings.voiceAgent = choices[index].id
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: voiceAgent.popup
+                                    function onOpened() { voiceAgent.popup.forceActiveFocus() }
                                 }
                             }
                         }

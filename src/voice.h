@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 
 class QAudioDevice;
 class QAudioSource;
@@ -33,6 +34,9 @@ class Voice : public QObject {
     // A voice is coming in, over the microphone's own quiet, now.
     Q_PROPERTY(bool speaking READ speaking NOTIFY speakingChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
+    // The coding agents installed here, to send to: [{id, name}], as Omarchy
+    // names them; filled by findAgents().
+    Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
 
 public:
     explicit Voice(QObject *parent = nullptr);
@@ -42,6 +46,12 @@ public:
     double level() const { return m_level; }
     QString text() const { return m_text; }
     bool speaking() const { return m_speaking; }
+    QVariantList agents() const { return m_agents; }
+    // Where what is said goes: "" for the favorite, or an agent's id.
+    void setAgent(const QString &agent) { m_agent = agent; }
+    Q_INVOKABLE void findAgents();
+    // The program and its arguments that open the agent with the prompt.
+    static QStringList promptCommand(const QString &agent, const QString &said);
     bool active() const { return m_state != QLatin1String("idle"); }
 
     // Listening: ends it and sends what was said. Otherwise: starts.
@@ -74,6 +84,7 @@ signals:
     void stateChanged();
     void levelChanged();
     void speakingChanged();
+    void agentsChanged();
 
 private:
     void setState(const QString &state, const QString &text = {});
@@ -98,6 +109,9 @@ private:
     qint64 m_lastSpeech = -1; // when, in ms since it started
     double m_quiet = -1; // how loud the quiet is, learnt as it listens
     bool m_speaking = false;
+    QString m_agent;
+    QVariantList m_agents;
+    int m_finding = 0; // agents still being asked about
     QPointer<QProcess> m_echo; // the echo canceller, while music plays
     QTimer m_echoWait;
     QElapsedTimer m_echoWaited;

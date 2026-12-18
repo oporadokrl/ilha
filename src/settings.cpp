@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -30,6 +31,10 @@ void Settings::load() {
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
     m_edgePressureBefore = std::clamp(object.value("edgePressureBefore").toInt(0), 0, 3000);
+    // An agent's id, as Omarchy names them; anything else is the favorite.
+    m_voiceAgent = object.value("voiceAgent").toString();
+    if (!QRegularExpression("^[a-z0-9-]{1,40}$").match(m_voiceAgent).hasMatch())
+        m_voiceAgent.clear();
     m_iconSplash = object.value("iconSplash").toBool(false);
     m_accentBorder = object.value("accentBorder").toBool(false);
     m_animationTime = std::clamp(object.value("animationTime").toInt(100), 0, 300);
@@ -47,6 +52,7 @@ bool Settings::save() const {
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
     object["edgePressureBefore"] = m_edgePressureBefore;
+    object["voiceAgent"] = m_voiceAgent;
     object["iconSplash"] = m_iconSplash;
     object["accentBorder"] = m_accentBorder;
     object["animationTime"] = m_animationTime;
@@ -142,6 +148,16 @@ void Settings::showAgain() {
     m_hidden = false;
     if (m_edgePressure < 0)
         m_edgePressure = m_edgePressureBefore;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setVoiceAgent(const QString &agent) {
+    const QString id = QRegularExpression("^[a-z0-9-]{1,40}$").match(agent).hasMatch() ? agent : QString();
+    if (id == m_voiceAgent)
+        return;
+    m_voiceAgent = id;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

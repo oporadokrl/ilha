@@ -82,5 +82,9 @@
   "Didn't catch that": "Det fangede jeg ikke",
   "Couldn't open the agent": "Kunne ikke åbne agenten",
   "I hear you": "Jeg hører dig",
-  "The microphone's volume is at 0%": "Mikrofonens lydstyrke er på 0%"
+  "The microphone's volume is at 0%": "Mikrofonens lydstyrke er på 0%",
+  "Voice agent": "Stemmeagent",
+  "Favorite": "Favorit",
+  "Sent to %1": "Sendt til %1",
+  "Where what you say after F9 goes.": "Hvor det, du siger efter F9, går hen."
 }

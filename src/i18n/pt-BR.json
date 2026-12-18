@@ -84,5 +84,9 @@
   "Didn't catch that": "Não entendi",
   "Couldn't open the agent": "Não foi possível abrir o agente",
   "I hear you": "Estou ouvindo você",
-  "The microphone's volume is at 0%": "O volume do microfone está em 0%"
+  "The microphone's volume is at 0%": "O volume do microfone está em 0%",
+  "Voice agent": "Agente de voz",
+  "Favorite": "Favorito",
+  "Sent to %1": "Enviado para %1",
+  "Where what you say after F9 goes.": "Para onde vai o que você fala depois do F9."
 }
