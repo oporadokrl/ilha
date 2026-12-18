@@ -1070,19 +1070,40 @@ ApplicationWindow {
                     anchors.rightMargin: 26
                     visible: !voiceView.hearing
                     spacing: 4
-                    TextField {
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        color: Theme.shell.text
+                        visible: win.prompting
+                        text: qsTr("Ask the agent…")
+                    }
+                    // Empty until written in, and as tall as what is written.
+                    TextArea {
                         id: promptField
                         objectName: "promptField"
                         Layout.fillWidth: true
+                        Layout.minimumHeight: 48
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 4
                         visible: win.prompting
-                        font.pixelSize: 14
-                        placeholderText: qsTr("Ask the agent…")
+                        font.pixelSize: 15
+                        color: Theme.shell.text
+                        wrapMode: TextEdit.Wrap
+                        padding: 10
+                        background: Rectangle {
+                            radius: 12
+                            color: Qt.alpha(Theme.shell.text, 0.08)
+                        }
                         // Gone, it lets go of the keys, or it would eat the next.
                         onVisibleChanged: {
                             if (visible) { clear(); forceActiveFocus() }
                             else focus = false
                         }
-                        onAccepted: Voice.send(text)
+                        Keys.onReturnPressed: Voice.send(text)
+                        Keys.onEnterPressed: Voice.send(text)
                         Keys.onEscapePressed: Voice.cancel()
                     }
                     Label {
