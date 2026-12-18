@@ -541,6 +541,8 @@ private slots:
         // Whole at once, not growing from nothing.
         QVERIFY(card->height() >= card->property("implicitHeight").toReal() - 0.5);
         QCOMPARE(shown(island.window->contentItem(), "note"), 1);
+        // Gone, the banner leaves no room behind it in the open island.
+        QTRY_VERIFY_WITH_TIMEOUT(!bannerRow->isVisible(), 8000);
     }
 
     void aSurfaceOverTheIslandIsSeen() {

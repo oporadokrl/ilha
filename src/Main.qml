@@ -1092,7 +1092,13 @@ ApplicationWindow {
                         font.pixelSize: 15
                         color: Theme.shell.text
                         wrapMode: TextEdit.Wrap
-                        padding: 10
+                        // Each side by name: the style's own would win over
+                        // padding, and write above the box.
+                        topPadding: 12
+                        bottomPadding: 12
+                        leftPadding: 14
+                        rightPadding: 14
+                        verticalAlignment: TextEdit.AlignVCenter
                         background: Rectangle {
                             radius: 12
                             color: Qt.alpha(Theme.shell.text, 0.08)
@@ -1231,6 +1237,8 @@ ApplicationWindow {
                         objectName: "bannerRow"
                         Layout.fillWidth: true
                         active: win.overview && win.banner !== null
+                        // Empty, it keeps its last card's height in the layout.
+                        visible: active
                         sourceComponent: noteRow
                         Binding { target: bannerRow.item; property: "data_"; value: win.banner || ({}); when: bannerRow.item !== null }
                         Binding { target: bannerRow.item; property: "index_"; value: 0; when: bannerRow.item !== null }
