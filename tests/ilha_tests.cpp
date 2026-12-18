@@ -53,6 +53,25 @@ QString plugin(const QString &directory, const QString &name, const QByteArray &
     return path;
 }
 
+// The island has stopped springing: a click before would fall outside what
+// it shows of itself so far, on a slow machine.
+bool settled(QQuickWindow *window) {
+    std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *from) -> QQuickItem * {
+        if (from->objectName() == "island")
+            return from;
+        for (auto *child : from->childItems())
+            if (auto *found = find(child))
+                return found;
+        return nullptr;
+    };
+    auto *island = find(window->contentItem());
+    auto near = [&](const char *now, const char *target) {
+        return std::abs(island->property(now).toReal() - island->property(target).toReal()) < 1;
+    };
+    return island && near("springWidth", "targetWidth") && near("springHeight", "targetHeight")
+        && std::abs(island->property("scale").toReal() - 1) < 0.01;
+}
+
 // What the island shows for each plugin, by id.
 QString textOf(const Backend &backend, const QString &id) {
     for (const QVariant &item : backend.items())
@@ -656,16 +675,7 @@ private slots:
                               cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
         };
 
-        // The island is still springing open: a click on a cell on its way
-        // would miss, so wait until it stands still.
-        QPointF last;
-        auto still = [&] {
-            const QPointF now = todayCell->mapToScene(QPointF());
-            const bool same = now == last;
-            last = now;
-            return same;
-        };
-        QTRY_VERIFY(still());
+        QTRY_VERIFY(settled(island.window));
 
         // A day with events: its name, then its own rows.
         click(todayCell);
@@ -1533,6 +1543,7 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
 
         // A click three quarters along the bar goes there, and only there.
         QTRY_VERIFY(bar->width() > 40);
+        QTRY_VERIFY(settled(island.window));
         const QPointF along = bar->mapToScene(QPointF(bar->width() * 0.75, bar->height() / 2));
         QTest::mouseClick(island.window, Qt::LeftButton, {}, along.toPoint());
         QTRY_VERIFY(lines(heard) >= 1);
