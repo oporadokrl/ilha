@@ -91,9 +91,11 @@ bool playing() {
 
 QString duckFile() { return runtimeDir() + "/ilha-voice-volume"; }
 
-// The microphone, less what the speakers play: PipeWire's echo canceller
-// (WebRTC's, as calls use) on the speakers' monitor, as a source of its own
-// in a pipewire of its own, there only while it listens.
+// The microphone, cleaned as calls clean it: PipeWire's echo canceller
+// (WebRTC's) takes out what the speakers play, on their monitor, and the
+// hiss, a fan and the keys being typed on, and evens out how loud the voice
+// is. A source of its own, in a pipewire of its own, there only while it
+// listens.
 const char *echoConf = R"(context.properties = { log.level = 0 }
 context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
 context.modules = [
@@ -105,6 +107,12 @@ context.modules = [
     args = {
       library.name = aec/libspa-aec-webrtc
       monitor.mode = true
+      aec.args = {
+        webrtc.noise_suppression = true
+        webrtc.high_pass_filter = true
+        webrtc.gain_control = true
+        webrtc.transient_suppression = true
+      }
       capture.props = { node.name = "ilha_voice_aec_capture" node.passive = true }
       source.props = { node.name = "ilha_voice_aec" node.description = "Ilha voice" media.class = Audio/Source }
     }
@@ -214,10 +222,11 @@ void Voice::start() {
     m_lastSpeech = -1;
     m_quiet = -1;
     m_speaking = false;
-    // Music playing: a little quieter while it listens, and taken out of
-    // what the microphone hears.
-    if (playing()) {
+    // Music playing: a little quieter while it listens.
+    if (playing())
         duck();
+    // The microphone cleaned, if its source comes in time.
+    if (!QStandardPaths::findExecutable("pipewire").isEmpty()) {
         auto *echo = new QProcess(this);
         m_echo = echo;
         echo->setChildProcessModifier([] { prctl(PR_SET_PDEATHSIG, SIGTERM); });
@@ -375,12 +384,19 @@ QStringList Voice::transcriber(const QString &wavPath, double seconds, QString *
         program->clear();
         return {};
     }
-    return {"-m", models.constFirst().filePath(), "-f", wavPath, "-l", language(), "-nt", "-np",
+    // Silero's voice detection, when its model is there: whisper reads only
+    // where someone speaks, and writes nothing for a noise.
+    QStringList vad;
+    const QFileInfoList detectors =
+        QDir(home + "/.local/share/ilha/whisper/vad").entryInfoList({"ggml-silero-*.bin"}, QDir::Files, QDir::Name);
+    if (!detectors.isEmpty())
+        vad = {"--vad", "-vm", detectors.constLast().filePath()};
+    return QStringList{"-m", models.constFirst().filePath(), "-f", wavPath, "-l", language(), "-nt", "-np",
             "-t", QString::number(std::max(1, QThread::idealThreadCount())),
             // Whisper reads 30 seconds whatever was said; told how long it
             // was (50 frames a second, and some to spare), it reads only that,
             // in a fraction of the time.
-            "-ac", QString::number(std::clamp(int(std::ceil(seconds * 50)) + 96, 256, 1500))};
+            "-ac", QString::number(std::clamp(int(std::ceil(seconds * 50)) + 96, 256, 1500))} + vad;
 }
 
 void Voice::transcribe(const QByteArray &pcm) {
