@@ -36,12 +36,13 @@ A small capsule over the middle of the bar shows the time and whatever is happen
 - **Panels.** Clicking a tile can open a panel instead of a click: the clock shows the month with your events under it, a day clicked lists its own, and a bar under it adds one in plain words ("dentista sexta às 15h"), the weather the next five days, the agents every limit and a choice of default agent, the timer its lengths.
 - **A player.** The song playing is a card with its cover, a bar to click to go anywhere in it, and buttons to go back, play or pause, and skip; the wheel over the closed island turns the volume, or skips while a song plays.
 - **Live activities.** A timer, the stopwatch, or a screen recording counts beside the time in the closed island; the charger, the volume, the brightness, and switches such as Bluetooth, Wi-Fi and the microphone go big for a moment, as a phone's island does.
+- **Your coding agent at hand.** Speak a prompt (F9) or write it in the island (Shift+F9), to the favorite agent or one you choose, and see when Claude Code finishes or needs you.
 - **Made for Omarchy.** It follows the theme (light or dark) and the language live, and draws as Omarchy's shell does: the notification surface and border from the theme's `shell.toml` (and yours in `~/.config/omarchy/shell.toml`), its controls' fills, and Hyprland's rounding, and handles Omarchy's own notification hints the way Omarchy does.
 - **Out of the way.** It takes the pointer only where it is drawn. It takes the keyboard only when you open it on purpose, so a pointer passing over the bar never steals the keyboard from the window you are typing in.
 
 ## Install
 
-Ilha needs Qt 6 (base, declarative, wayland, svg, dbus), `layer-shell-qt`, and CMake. The example plugins use `jq`, `inotifywait` (from inotify-tools), and `curl`, and the brightness plugin `brightnessctl`.
+Ilha needs Qt 6 (base, declarative, wayland, svg, dbus, multimedia), `layer-shell-qt`, and CMake. The example plugins use `jq`, `inotifywait` (from inotify-tools), and `curl`, and the brightness plugin `brightnessctl`. Speaking to the agent uses PipeWire (with `wpctl` and `pactl`) and whisper.cpp ([below](#speaking-to-the-agent)).
 
 ```sh
 git clone https://github.com/oporadokrl/ilha
@@ -99,6 +100,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 - *Icons only* shows a change of status (the charger, a switch, the volume) as an icon alone: the island grows into a rounded square with the icon big in it, and when the change has a meter, such as the battery's charge or the volume, the meter is a ring around the icon.
 - *Animation time* sets how long the island takes to grow, shrink and fade: off, fast (half the time), normal, slow (one and a half times), or slower (twice); the spring keeps its bounce at every speed.
 - *Alert time* sets how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile.
+- *Voice agent* picks where what you speak or write to the agent goes: the favorite, or always one of the agents installed.
 
 **The plugin store**, at the foot of the settings (or <kbd>P</kbd>), lists the plugins installed, to remove, and the ones you don't have yet, to install. Removing moves a plugin to the trash. The plugins Ilha comes with install from Ilha itself, offline; others are listed in [`store/index.json`](store/index.json) here, and are downloaded and installed only when their size and SHA-256 match it. To add one, put it in `store/plugins/`, list it in the index, and run `bin/store-index`.
 
