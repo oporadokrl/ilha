@@ -656,6 +656,17 @@ private slots:
                               cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
         };
 
+        // The island is still springing open: a click on a cell on its way
+        // would miss, so wait until it stands still.
+        QPointF last;
+        auto still = [&] {
+            const QPointF now = todayCell->mapToScene(QPointF());
+            const bool same = now == last;
+            last = now;
+            return same;
+        };
+        QTRY_VERIFY(still());
+
         // A day with events: its name, then its own rows.
         click(todayCell);
         QTRY_COMPARE(island.window->property("monthDay").toString(), today);

@@ -89,7 +89,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 **The settings**, the gear at the foot of the open island (or <kbd>S</kbd>), are kept in `~/.config/ilha/settings.json`:
 
 <p align="center">
-  <img src="docs/settings.png" alt="The settings: battery in the small island, glass, accent border, hidden, icons only, animation time, and alert time" width="420">
+  <img src="docs/settings.png" alt="The settings: battery in the small island, glass, accent border, hidden, icons only, animation time, alert time, voice agent, and position" width="420">
 </p>
 
 - *Battery in the small island* puts the battery's icon on the other side of the time.
@@ -146,6 +146,11 @@ ilha push build            # clear what was pushed
 `ilha push` exits 1 when the island isn't running. Launching `ilha` while it is already running opens the island.
 
 ### Speaking to the agent
+
+<p align="center">
+  <img src="docs/voice.png" alt="Listening: waves that follow the voice, the microphone lit, and \"I hear you\"" width="420">
+  <img src="docs/prompt.png" alt="The field to write a prompt to the agent in the island" width="420">
+</p>
 
 `ilha voice type` (Shift+F9 above) opens a field in the island to write the prompt instead: Enter sends it to the same agent, Escape or the key again closes it.
 
@@ -250,15 +255,15 @@ Plugins should wait for events rather than poll, for example with `pactl subscri
 
 ## What it costs
 
-Measured on a laptop running Omarchy, with the island running for 40 minutes, sixteen plugins, and a song paused:
+Measured on a laptop running Omarchy (Ryzen 5 3500U) over five minutes, with eighteen plugins, no sound playing, and a coding agent at work in a terminal:
 
 | | Memory (PSS) | Processor |
 |---|---|---|
-| The island | about 83 MiB | |
-| The plugins, in 51 small processes | about 20 MiB, none above 1.3 MiB | |
-| **In all** | **about 104 MiB** | **about 0.25% of one core** |
+| The island | about 103 MiB | about 2% of one core |
+| The plugins, in 56 small processes | about 22 MiB, none above 1.2 MiB | about 4% of one core |
+| **In all** | **about 125 MiB** | **about 6% of one core** |
 
-Most of the island's memory is Qt and QML drawing it, glass included, its QML compiled ahead of time; its RSS, which counts shared libraries in full, is about 180 MiB. The processor stays near idle because the plugins wait on the system's own events (D-Bus, UPower, udev, inotify, PipeWire) rather than polling: in 40 minutes, its start included, the island and its plugins used 16 seconds of processor time.
+Most of the island's memory is Qt and QML drawing it, glass included, its QML compiled ahead of time; its RSS, which counts shared libraries in full, is about 190 MiB. Most plugins wait on the system's own events (D-Bus, UPower, udev, inotify, PipeWire); what has no event to wait on, such as the night light or a screen recording in the indicators, is checked every few seconds, and that is most of the processor time. Speaking to the agent costs only while it listens and writes down.
 
 PSS shares the memory of shared libraries out among the processes that use them, so it is the fairest total. To measure it on your own machine:
 
