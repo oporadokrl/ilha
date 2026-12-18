@@ -28,6 +28,9 @@ class Settings : public QObject {
     // The coding agent what is said to the island (F9) goes to: "" for the
     // favorite (Omarchy's default agent), or one by its id ("codex").
     Q_PROPERTY(QString voiceAgent READ voiceAgent WRITE setVoiceAgent NOTIFY changed)
+    // At the foot of the screen rather than the top: it grows up from there,
+    // and hidden, waits below the bottom edge.
+    Q_PROPERTY(bool bottom READ bottom WRITE setBottom NOTIFY changed)
     // A change of status (the charger, a switch, the volume) as an icon
     // alone, big in a squarer island, inside a ring when it has a meter.
     Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
@@ -53,6 +56,8 @@ public:
     void setEdgePressure(int milliseconds);
     bool minimal() const { return m_hidden && m_edgePressure < 0; }
     QString voiceAgent() const { return m_voiceAgent; }
+    bool bottom() const { return m_bottom; }
+    void setBottom(bool on);
     void setVoiceAgent(const QString &agent);
     // Out of the minimal mode: the island in sight again, and the edge
     // pressure as it was before never was chosen.
@@ -79,6 +84,7 @@ private:
     int m_edgePressure = 0;
     int m_edgePressureBefore = 0; // the last one that wasn't never
     QString m_voiceAgent;
+    bool m_bottom = false;
     bool m_iconSplash = false;
     bool m_accentBorder = false;
     int m_animationTime = 100;

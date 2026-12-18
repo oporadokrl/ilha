@@ -32,6 +32,7 @@ void Settings::load() {
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
     m_edgePressureBefore = std::clamp(object.value("edgePressureBefore").toInt(0), 0, 3000);
     // An agent's id, as Omarchy names them; anything else is the favorite.
+    m_bottom = object.value("position").toString() == "bottom";
     m_voiceAgent = object.value("voiceAgent").toString();
     if (!QRegularExpression("^[a-z0-9-]{1,40}$").match(m_voiceAgent).hasMatch())
         m_voiceAgent.clear();
@@ -53,6 +54,7 @@ bool Settings::save() const {
     object["edgePressure"] = m_edgePressure;
     object["edgePressureBefore"] = m_edgePressureBefore;
     object["voiceAgent"] = m_voiceAgent;
+    object["position"] = m_bottom ? "bottom" : "top";
     object["iconSplash"] = m_iconSplash;
     object["accentBorder"] = m_accentBorder;
     object["animationTime"] = m_animationTime;
@@ -158,6 +160,15 @@ void Settings::setVoiceAgent(const QString &agent) {
     if (id == m_voiceAgent)
         return;
     m_voiceAgent = id;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setBottom(bool on) {
+    if (on == m_bottom)
+        return;
+    m_bottom = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

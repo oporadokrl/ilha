@@ -16,11 +16,10 @@ void Surface::attach(QWindow *window) {
     auto *layer = LayerShellQt::Window::get(window);
     layer->setScope("ilha");
     layer->setLayer(LayerShellQt::Window::LayerTop);
-    layer->setAnchors(LayerShellQt::Window::AnchorTop);
-    // Over the middle of the bar, where the clock was: it ignores the bar's
-    // exclusive zone and keeps none of its own.
+    // Over the middle of the bar, where the clock was, or at the foot of the
+    // screen: it ignores the bar's exclusive zone and keeps none of its own.
     layer->setExclusiveZone(-1);
-    layer->setMargins(QMargins(0, 2, 0, 0));
+    place(layer);
     // No keyboard until it is opened on purpose; see setKeyboard().
     layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     layer->setActivateOnShow(false);
@@ -93,6 +92,21 @@ void Surface::keepOnTop(QWindow *window) {
         m_events.connectToServer(events, QIODevice::ReadOnly);
     });
     m_events.connectToServer(events, QIODevice::ReadOnly);
+}
+
+bool Surface::s_bottom = false;
+
+void Surface::place(LayerShellQt::Window *layer) {
+    layer->setAnchors(s_bottom ? LayerShellQt::Window::AnchorBottom : LayerShellQt::Window::AnchorTop);
+    layer->setMargins(s_bottom ? QMargins(0, 0, 0, 4) : QMargins(0, 2, 0, 0));
+}
+
+void Surface::setBottom(QWindow *window, bool on) {
+    if (on == s_bottom)
+        return;
+    s_bottom = on;
+    if (window && QGuiApplication::platformName() == "wayland")
+        place(LayerShellQt::Window::get(window));
 }
 
 void Surface::setInputRegion(QWindow *window, const QRectF &rect) {

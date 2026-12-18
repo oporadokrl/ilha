@@ -349,6 +349,12 @@ private slots:
             settings.setVoiceAgent("codex");
         }
         QCOMPARE(Settings(dir.path()).voiceAgent(), QString("codex"));
+        {
+            Settings settings(dir.path());
+            QVERIFY(!settings.bottom());
+            settings.setBottom(true);
+        }
+        QVERIFY(Settings(dir.path()).bottom());
         qunsetenv("ILHA_AGENT_PROMPT");
         QCOMPARE(Voice::promptCommand("", "Fix it"), QStringList({"omarchy-agent-prompt", "Fix it"}));
         QCOMPARE(Voice::promptCommand("codex", "Fix it"),
@@ -1778,6 +1784,17 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTRY_VERIFY(voiceView->isVisible());
         QVERIFY(!window->property("expanded").toBool());
         voice.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
+
+        // At the foot of the screen: it stands on the bottom of the window,
+        // and hidden, waits below it.
+        settings.setBottom(true);
+        QTRY_VERIFY(island->y() >= window->height());
+        settings.setHidden(false);
+        QTRY_COMPARE(qRound(island->y() + island->height()), window->height());
+        settings.setBottom(false);
+        QTRY_COMPARE(qRound(island->y()), 0);
+        settings.setHidden(true);
         QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 3000);
         settings.setEdgePressure(0);
 

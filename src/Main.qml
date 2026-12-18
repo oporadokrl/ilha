@@ -34,7 +34,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible
     readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing
     // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
     // listens, writes it down and says where it went, over anything else.
@@ -328,6 +328,10 @@ ApplicationWindow {
     onActiveChanged: if (!active) pinned = false
     // The keyboard only while it was opened on purpose.
     onPinnedChanged: Surface.setKeyboard(win, pinned || voicing)
+    // At the top of the screen or its foot, as the settings say.
+    readonly property bool bottom: Settings.bottom
+    onBottomChanged: Surface.setBottom(win, bottom)
+    Component.onCompleted: Surface.setBottom(win, bottom)
     // Listening, Escape is there to take it back.
     onVoicingChanged: Surface.setKeyboard(win, pinned || voicing)
 
@@ -337,7 +341,7 @@ ApplicationWindow {
     // Hidden, only the strip along the top edge takes it.
     readonly property rect inputRect: help.visible || choosing
         ? Qt.rect(0, 0, width, height)
-        : tucked ? (edgeReveals ? Qt.rect(edge.x, 0, edge.width, edge.height) : Qt.rect(edge.x, 0, 1, 1))
+        : tucked ? (edgeReveals ? Qt.rect(edge.x, edge.y, edge.width, edge.height) : Qt.rect(edge.x, edge.y, 1, 1))
         : Qt.rect(island.x, island.y, Math.max(island.width, island.targetWidth),
                   Math.max(island.height, island.targetHeight))
     onInputRectChanged: Surface.setInputRegion(win, inputRect)
@@ -435,13 +439,13 @@ ApplicationWindow {
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        // Hidden, the top edge where the island sits: the pointer there
-        // brings it down.
+        // Hidden, the edge where the island sits (the top, or the foot): the
+        // pointer there brings it out.
         Item {
             id: edge
             objectName: "edge"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 0
+            y: win.bottom ? win.height - height : 0
             width: Math.max(island.compactWidth, 240)
             height: 4
             enabled: win.edgeReveals
@@ -509,10 +513,14 @@ ApplicationWindow {
             id: island
             objectName: "island"
             anchors.horizontalCenter: parent.horizontalCenter
-            // Hidden, above the top of the screen, sliding down when wanted.
-            y: win.tucked ? -height - 8 : 0
+            // Hidden, past the edge of the screen, sliding out when wanted. At
+            // the foot it stands on the bottom of the window and grows up.
+            // How far it has slid out of sight, 0 to 1: only this moves, so the
+            // island grows from its edge with nothing lagging behind.
+            property real slide: win.tucked ? 1 : 0
+            Behavior on slide { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
+            y: win.bottom ? win.height - height + slide * (height + 8) : -slide * (height + 8)
             opacity: win.tucked ? 0 : 1
-            Behavior on y { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 200 * win.motion } }
 
             readonly property real compactHeight: 26
@@ -1065,7 +1073,7 @@ ApplicationWindow {
                 height: Math.max(0, parent.height - 20)
                 opacity: win.expanded ? 1 : 0
                 scale: win.expanded ? 1 : 0.94
-                transformOrigin: Item.Top
+                transformOrigin: win.bottom ? Item.Bottom : Item.Top
                 visible: opacity > 0
                 // In: a beat after the island starts to grow, so it doesn't
                 // spill past the edge. Out: quickly, as it starts to shrink.
@@ -2040,6 +2048,49 @@ ApplicationWindow {
                                 Connections {
                                     target: voiceAgent.popup
                                     function onOpened() { voiceAgent.popup.forceActiveFocus() }
+                                }
+                            }
+                        }
+
+                        // At the top of the screen, or at its foot.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Position")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Where on the screen the island sits.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: position
+                                objectName: "position"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: Theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                model: [qsTr("Top"), qsTr("Bottom")]
+                                currentIndex: Settings.bottom ? 1 : 0
+                                onActivated: index => Settings.bottom = index === 1
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: position.popup
+                                    function onOpened() { position.popup.forceActiveFocus() }
                                 }
                             }
                         }

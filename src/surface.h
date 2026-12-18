@@ -13,6 +13,10 @@ class QWindow;
 // window: a layer-shell surface at the top centre, over the bar, that takes
 // the keyboard only once clicked. The window is larger than the island and
 // clear, so it only takes the pointer where the island is drawn.
+namespace LayerShellQt {
+class Window;
+}
+
 class Surface : public QObject {
     Q_OBJECT
 
@@ -22,6 +26,9 @@ public:
     // Before the window is first shown. Without Wayland (offscreen, in a
     // test) the window stays an ordinary one.
     static void attach(QWindow *window);
+
+    // At the foot of the screen rather than the top (the settings' position).
+    Q_INVOKABLE void setBottom(QWindow *window, bool on);
 
     // The part of the window that takes the pointer, in window coordinates.
     Q_INVOKABLE void setInputRegion(QWindow *window, const QRectF &rect);
@@ -48,4 +55,8 @@ private:
     QTimer m_settle;
     QTimer m_reconnect;
     QProcess m_layers;
+
+private:
+    static bool s_bottom;
+    static void place(LayerShellQt::Window *layer);
 };

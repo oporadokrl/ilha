@@ -86,5 +86,9 @@
   "Voice agent": "Stemmeagent",
   "Favorite": "Favorit",
   "Sent to %1": "Sendt til %1",
-  "Where what you say after F9 goes.": "Hvor det, du siger efter F9, går hen."
+  "Where what you say after F9 goes.": "Hvor det, du siger efter F9, går hen.",
+  "Position": "Placering",
+  "Where on the screen the island sits.": "Hvor på skærmen øen sidder.",
+  "Top": "Øverst",
+  "Bottom": "Nederst"
 }
