@@ -22,7 +22,7 @@ ApplicationWindow {
 
     Material.theme: Theme.light && !notch ? Material.Light : Material.Dark
     Material.accent: Theme.accent
-    Material.background: notch ? "#1c1c1e" : Theme.shell.surface
+    Material.background: notch ? "#000000" : Theme.shell.surface
     Material.foreground: words
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
@@ -164,7 +164,7 @@ ApplicationWindow {
     readonly property real motion: Settings.animationTime / 100
     readonly property color frost: "#ffffff"
     readonly property color paint: notch ? "#000000" : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
-    readonly property color edge: glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
+    readonly property color edge: notch ? Qt.alpha(frost, 0.14) : glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
     readonly property color controlFill: notch ? Qt.alpha(frost, 0.08) : glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
     readonly property color controlBorder: notch ? Qt.alpha(frost, 0.12) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
     readonly property color hoverFill: notch ? Qt.alpha(frost, 0.16) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
