@@ -95,16 +95,25 @@ void Surface::keepOnTop(QWindow *window) {
 }
 
 bool Surface::s_bottom = false;
+bool Surface::s_flush = false;
 
 void Surface::place(LayerShellQt::Window *layer) {
     layer->setAnchors(s_bottom ? LayerShellQt::Window::AnchorBottom : LayerShellQt::Window::AnchorTop);
-    layer->setMargins(s_bottom ? QMargins(0, 0, 0, 4) : QMargins(0, 2, 0, 0));
+    layer->setMargins(s_flush ? QMargins() : s_bottom ? QMargins(0, 0, 0, 4) : QMargins(0, 2, 0, 0));
 }
 
 void Surface::setBottom(QWindow *window, bool on) {
     if (on == s_bottom)
         return;
     s_bottom = on;
+    if (window && QGuiApplication::platformName() == "wayland")
+        place(LayerShellQt::Window::get(window));
+}
+
+void Surface::setFlush(QWindow *window, bool on) {
+    if (on == s_flush)
+        return;
+    s_flush = on;
     if (window && QGuiApplication::platformName() == "wayland")
         place(LayerShellQt::Window::get(window));
 }

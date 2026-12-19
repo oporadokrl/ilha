@@ -20,10 +20,10 @@ ApplicationWindow {
     title: "Ilha"
     color: "transparent"
 
-    Material.theme: Theme.light ? Material.Light : Material.Dark
+    Material.theme: Theme.light && !notch ? Material.Light : Material.Dark
     Material.accent: Theme.accent
-    Material.background: Theme.shell.surface
-    Material.foreground: Theme.shell.text
+    Material.background: notch ? "#1c1c1e" : Theme.shell.surface
+    Material.foreground: words
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
@@ -153,17 +153,22 @@ ApplicationWindow {
     // The island's own colors: the shell's, or with glass on, frosted, see-
     // through over the blur Hyprland draws behind it, with light rims as a
     // pane of glass catches the light.
-    readonly property bool glass: Settings.glass
+    // Joined to the edge of the screen and black, as a Mac's notch: it wins
+    // over glass and the theme's light colors.
+    readonly property bool notch: Settings.notch
+    readonly property color ink: notch ? "#f5f5f7" : Theme.foreground
+    readonly property color words: notch ? "#f5f5f7" : Theme.shell.text
+    readonly property bool glass: Settings.glass && !notch
     // How long every animation takes, from the settings: 1 as they are, 2
     // twice as slow, 0 none at all.
     readonly property real motion: Settings.animationTime / 100
     readonly property color frost: "#ffffff"
-    readonly property color paint: glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
+    readonly property color paint: notch ? "#000000" : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
     readonly property color edge: glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
-    readonly property color controlFill: glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
-    readonly property color controlBorder: glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
-    readonly property color hoverFill: glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
-    readonly property color hoverBorder: glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
+    readonly property color controlFill: notch ? Qt.alpha(frost, 0.08) : glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
+    readonly property color controlBorder: notch ? Qt.alpha(frost, 0.12) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
+    readonly property color hoverFill: notch ? Qt.alpha(frost, 0.16) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
+    readonly property color hoverBorder: notch ? Qt.alpha(frost, 0.28) : glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
 
     property bool settingsOpen: false
     // The plugin store, opened from the settings.
@@ -334,7 +339,8 @@ ApplicationWindow {
     // At the top of the screen or its foot, as the settings say.
     readonly property bool bottom: Settings.bottom
     onBottomChanged: Surface.setBottom(win, bottom)
-    Component.onCompleted: Surface.setBottom(win, bottom)
+    onNotchChanged: Surface.setFlush(win, notch)
+    Component.onCompleted: { Surface.setBottom(win, bottom); Surface.setFlush(win, notch) }
     // Listening, Escape is there to take it back.
     onVoicingChanged: Surface.setKeyboard(win, pinned || voicing, prompting)
 
@@ -525,9 +531,35 @@ ApplicationWindow {
             blur: win.expanded ? 28 : 14
             offset.y: win.bottom ? -2 : 4
             color: Qt.rgba(0, 0, 0, Theme.light ? 0.22 : 0.42)
-            opacity: win.glass ? 0 : island.opacity
+            opacity: win.glass || win.notch ? 0 : island.opacity
             visible: opacity > 0
             Behavior on blur { NumberAnimation { duration: 320 * win.motion; easing.type: Easing.OutCubic } }
+        }
+
+        // The notch's ears: the edge curving into the island on either side.
+        Repeater {
+            model: [false, true]
+            delegate: Canvas {
+                required property bool modelData
+                objectName: "ear"
+                width: 10
+                height: 10
+                x: modelData ? island.x + island.width : island.x - width
+                y: win.bottom ? island.y + island.height - height : island.y
+                visible: win.notch && island.opacity > 0
+                opacity: island.opacity
+                transform: Scale { origin.x: 5; origin.y: 5; xScale: modelData ? -1 : 1; yScale: win.bottom ? -1 : 1 }
+                onPaint: {
+                    const context = getContext("2d")
+                    context.reset()
+                    context.fillStyle = "#000000"
+                    context.moveTo(0, 0)
+                    context.lineTo(width, 0)
+                    context.lineTo(width, height)
+                    context.quadraticCurveTo(width, 0, 0, 0)
+                    context.fill()
+                }
+            }
         }
 
         Rectangle {
@@ -544,7 +576,7 @@ ApplicationWindow {
             opacity: win.tucked ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 320 * win.motion; easing.type: Easing.OutCubic } }
 
-            readonly property real compactHeight: 26
+            readonly property real compactHeight: win.notch ? 30 : 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
             readonly property real targetWidth: win.voicing ? 420
                 : win.expanded ? Math.max(440, compactWidth)
@@ -566,18 +598,23 @@ ApplicationWindow {
             // between a capsule and a rounded panel instead of jumping. Open,
             // it keeps the windows' rounding, but never less than a panel's
             // that grew out of a capsule should have.
-            property real corner: win.expanded ? Math.max(Theme.radius, 16) : win.iconSplashing ? 40 : 400
+            property real corner: win.expanded ? Math.max(Theme.radius, win.notch ? 24 : 16) : win.iconSplashing ? 40 : win.notch ? 14 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
             Behavior on corner { NumberAnimation { duration: (win.expanded ? 220 : 480) * win.motion; easing.type: Easing.OutCubic } }
             radius: Math.min(height / 2, corner)
+            // Against the edge, the corners on that side are square.
+            topLeftRadius: win.notch && !win.bottom ? 0 : radius
+            topRightRadius: win.notch && !win.bottom ? 0 : radius
+            bottomLeftRadius: win.notch && win.bottom ? 0 : radius
+            bottomRightRadius: win.notch && win.bottom ? 0 : radius
             // Drawn as the shell draws its notifications: their surface, and
             // once open their border, which follows Hyprland's active border.
             // Closed, it sits on the bar with the faint border of a control.
             readonly property bool alarmed: win.featured.urgent || (win.featured.error || "") !== ""
                 || (win.banner !== null && win.banner.critical)
             color: win.paint
-            border.width: win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
+            border.width: win.notch ? (alarmed ? 1 : 0) : win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
             // In the accent color if the settings ask, always but for an alarm.
             border.color: alarmed && !win.voicing ? Theme.colors.red : Settings.accentBorder || win.voicing ? Theme.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
@@ -618,7 +655,8 @@ ApplicationWindow {
             HoverHandler { id: hover }
             // Under the pointer it swells a little; pressed, it gives.
             transformOrigin: win.bottom ? Item.Bottom : Item.Top
-            scale: win.expanded || win.voicing ? 1 : press.pressed ? 0.95 : hover.hovered ? 1.05 : 1
+            // Joined to the edge it keeps still: swelling, it would leave its ears.
+            scale: win.expanded || win.voicing || win.notch ? 1 : press.pressed ? 0.95 : hover.hovered ? 1.05 : 1
             Behavior on scale {
                 enabled: win.motion > 0
                 SpringAnimation { spring: 4; damping: 0.28; mass: win.motion; epsilon: 0.002 }
@@ -698,7 +736,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     text: win.news !== null ? win.headline(win.news)
                         : win.items.length === 0 ? qsTr("No plugins yet") : ""
-                    color: win.news !== null ? Theme.foreground : Theme.colors.muted
+                    color: win.news !== null ? win.ink : Theme.colors.muted
                     font.pixelSize: 13
                     font.bold: win.news !== null
                 }
@@ -717,7 +755,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     text: win.battery !== null ? win.glyph(win.battery) : ""
                     color: win.battery !== null && (win.battery.urgent || win.battery.color !== "")
-                        ? win.tint(win.battery) : Theme.foreground
+                        ? win.tint(win.battery) : win.ink
                     font.pixelSize: 17
                 }
             }
@@ -796,7 +834,7 @@ ApplicationWindow {
                         Layout.topMargin: 4
                         implicitHeight: 6
                         radius: 3
-                        color: Qt.alpha(Theme.foreground, 0.15)
+                        color: Qt.alpha(win.ink, 0.15)
                         Rectangle {
                             x: win.rightToLeft ? parent.width - width : 0
                             width: parent.width * Math.max(0, Math.min(1, win.splash.progress ?? 0))
@@ -833,7 +871,7 @@ ApplicationWindow {
                     preferredRendererType: Shape.CurveRenderer
                     // The track, then the meter from the top, clockwise.
                     ShapePath {
-                        strokeColor: Qt.alpha(Theme.foreground, 0.15)
+                        strokeColor: Qt.alpha(win.ink, 0.15)
                         strokeWidth: 8
                         fillColor: "transparent"
                         PathAngleArc { centerX: 54; centerY: 54; radiusX: 48; radiusY: 48; startAngle: 0; sweepAngle: 360 }
@@ -1017,7 +1055,7 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                             text: "\u{F036C}"
                             font.pixelSize: 15
-                            color: Voice.speaking ? Theme.accentForeground : Theme.shell.text
+                            color: Voice.speaking ? Theme.accentForeground : win.words
                         }
                     }
                     // Waiting, it breathes, so it is plainly on.
@@ -1052,7 +1090,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     font.pixelSize: 11
                     font.weight: Voice.speaking ? Font.DemiBold : Font.Normal
-                    color: Voice.speaking ? Theme.accent : Theme.shell.text
+                    color: Voice.speaking ? Theme.accent : win.words
                     opacity: Voice.speaking ? 1 : 0.65
                     Behavior on color { ColorAnimation { duration: 150 } }
                     text: Voice.state === "transcribing" ? qsTr("Writing it down…")
@@ -1076,7 +1114,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         font.pixelSize: 18
                         font.weight: Font.DemiBold
-                        color: Theme.shell.text
+                        color: win.words
                         visible: win.prompting
                         text: qsTr("Ask the agent…")
                     }
@@ -1090,7 +1128,7 @@ ApplicationWindow {
                         Layout.bottomMargin: 4
                         visible: win.prompting
                         font.pixelSize: 15
-                        color: Theme.shell.text
+                        color: win.words
                         wrapMode: TextEdit.Wrap
                         // Each side by name: the style's own would win over
                         // padding, and write above the box.
@@ -1101,7 +1139,7 @@ ApplicationWindow {
                         verticalAlignment: TextEdit.AlignVCenter
                         background: Rectangle {
                             radius: 12
-                            color: Qt.alpha(Theme.shell.text, 0.08)
+                            color: Qt.alpha(win.words, 0.08)
                         }
                         // Gone, it lets go of the keys, or it would eat the next.
                         onVisibleChanged: {
@@ -1140,7 +1178,7 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         font.pixelSize: 14
-                        color: Voice.state === "failed" ? Theme.colors.red : Theme.shell.text
+                        color: Voice.state === "failed" ? Theme.colors.red : win.words
                         visible: !win.prompting
                         text: Voice.text
                     }
@@ -1356,7 +1394,7 @@ ApplicationWindow {
                                     width: parent.width - 16
                                     height: 2
                                     radius: 1
-                                    color: Qt.alpha(Theme.foreground, 0.15)
+                                    color: Qt.alpha(win.ink, 0.15)
                                     Rectangle {
                                         x: win.rightToLeft ? parent.width - width : 0
                                         width: parent.width * Math.max(0, Math.min(1, tile.modelData.progress ?? 0))
@@ -1393,7 +1431,7 @@ ApplicationWindow {
                                      : chosen ? win.hoverFill : win.controlFill
                                 border.width: modelData.on && !chosen ? 0
                                     : chosen ? Math.max(1, Theme.shell.hoverBorderWidth) : Theme.shell.controlBorderWidth
-                                border.color: modelData.on ? Theme.shell.text : chosen ? win.hoverBorder : win.controlBorder
+                                border.color: modelData.on ? win.words : chosen ? win.hoverBorder : win.controlBorder
 
                                 HoverHandler { onHoveredChanged: if (hovered) win.selected = toggle.rowIndex }
                                 TapHandler {
@@ -1406,7 +1444,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     textFormat: Text.PlainText
                                     text: win.glyph(toggle.modelData) || "•"
-                                    color: toggle.modelData.on ? Theme.accentForeground : Theme.foreground
+                                    color: toggle.modelData.on ? Theme.accentForeground : win.ink
                                     opacity: toggle.modelData.on ? 1 : 0.7
                                     font.pixelSize: 15
                                 }
@@ -1510,7 +1548,7 @@ ApplicationWindow {
                                                 width: parent.width
                                                 height: 4
                                                 radius: 2
-                                                color: Qt.alpha(Theme.foreground, 0.15)
+                                                color: Qt.alpha(win.ink, 0.15)
                                                 Rectangle {
                                                     x: win.rightToLeft ? parent.width - width : 0
                                                     width: parent.width * Math.max(0, Math.min(1, timeBar.at))
@@ -1688,7 +1726,7 @@ ApplicationWindow {
                                         rightPadding: 0
                                         verticalAlignment: TextInput.AlignVCenter
                                         font.pixelSize: 13
-                                        color: Theme.foreground
+                                        color: win.ink
                                         // Its own hint: Material's floats above
                                         // the text once there is some.
                                         Label {
@@ -1737,7 +1775,7 @@ ApplicationWindow {
                                 wrapMode: Text.Wrap
                                 textFormat: Text.PlainText
                                 text: panelInput.input.note || ""
-                                color: panelInput.input.error ? Theme.colors.red : Theme.foreground
+                                color: panelInput.input.error ? Theme.colors.red : win.ink
                                 opacity: panelInput.input.error ? 1 : 0.6
                                 font.pixelSize: 11
                             }
@@ -1848,6 +1886,38 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: Settings.glass
                                 onToggled: { win.pinned = true; Settings.glass = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Notch")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Black and joined to the edge of the screen, as a Mac's notch.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "notchSwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: Settings.notch
+                                onToggled: { win.pinned = true; Settings.notch = checked }
                             }
                         }
 
@@ -2267,7 +2337,7 @@ ApplicationWindow {
                                 write: qsTr("Couldn't write to the plugins folder."),
                                 remove: qsTr("Couldn't move the plugin to the trash.")
                             })[Store.problem] || ""
-                            color: Store.problem === "offline" ? Theme.foreground : Theme.colors.red
+                            color: Store.problem === "offline" ? win.ink : Theme.colors.red
                             opacity: Store.problem === "offline" ? 0.6 : 1
                             font.pixelSize: 12
                         }
@@ -2377,7 +2447,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         text: chosen === null ? " "
                             : win.headline(chosen) + "  ·  " + (chosen.error !== "" ? chosen.errorDetail : (chosen.detail || chosen.name))
-                        color: Theme.foreground
+                        color: win.ink
                         opacity: chosen === null ? 0 : 0.7
                         font.pixelSize: 12
                     }
@@ -2399,7 +2469,7 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             text: qsTr("Add an executable to %1. Press O to open the folder.").arg(Backend.pluginDirectory)
-                            color: Theme.foreground
+                            color: win.ink
                             opacity: 0.6
                             font.pixelSize: 12
                         }
@@ -2421,7 +2491,7 @@ ApplicationWindow {
                             text: (Notifications.doNotDisturb ? "  " : "  ") + qsTr("Do Not Disturb")
                             font.pixelSize: 12
                             font.capitalization: Font.MixedCase
-                            Material.foreground: Notifications.doNotDisturb ? Theme.accent : Theme.foreground
+                            Material.foreground: Notifications.doNotDisturb ? Theme.accent : win.ink
                             onClicked: Notifications.doNotDisturb = !Notifications.doNotDisturb
                         }
                         Item { Layout.fillWidth: true }
@@ -2851,7 +2921,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             textFormat: Text.PlainText
                             text: cell.day.getDate().toLocaleString(Qt.locale(), 'f', 0)
-                            color: cell.today ? Theme.accentForeground : Theme.foreground
+                            color: cell.today ? Theme.accentForeground : win.ink
                             opacity: cell.inMonth ? 1 : 0.3
                             font.pixelSize: 12
                             font.bold: cell.today

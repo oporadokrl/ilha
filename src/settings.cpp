@@ -28,6 +28,7 @@ void Settings::load() {
     const QJsonObject object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     m_compactBattery = object.value("compactBattery").toBool(false);
     m_glass = object.value("glass").toBool(false);
+    m_notch = object.value("notch").toBool(false);
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
     m_edgePressureBefore = std::clamp(object.value("edgePressureBefore").toInt(0), 0, 3000);
@@ -50,6 +51,7 @@ bool Settings::save() const {
         object = QJsonDocument::fromJson(file.read(64 * 1024)).object();
     object["compactBattery"] = m_compactBattery;
     object["glass"] = m_glass;
+    object["notch"] = m_notch;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
     object["edgePressureBefore"] = m_edgePressureBefore;
@@ -71,6 +73,15 @@ void Settings::setCompactBattery(bool on) {
     if (on == m_compactBattery)
         return;
     m_compactBattery = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setNotch(bool on) {
+    if (on == m_notch)
+        return;
+    m_notch = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

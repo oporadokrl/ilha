@@ -15,6 +15,8 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
@@ -543,6 +545,21 @@ private slots:
         QCOMPARE(shown(island.window->contentItem(), "note"), 1);
         // Gone, the banner leaves no room behind it in the open island.
         QTRY_VERIFY_WITH_TIMEOUT(!bannerRow->isVisible(), 8000);
+    }
+
+    void theNotchJoinsTheEdge() {
+        Island island;
+        QVERIFY(island.open());
+        auto *shape = island.find("island");
+        auto *ear = island.find("ear");
+        QVERIFY(shape && ear);
+        QVERIFY(!ear->isVisible());
+        QQmlExpression on(qmlContext(island.window), island.window, "Settings.notch = true");
+        on.evaluate();
+        QTRY_VERIFY(ear->isVisible());
+        QCOMPARE(shape->property("topLeftRadius").toReal(), 0.0);
+        QVERIFY(shape->property("bottomLeftRadius").toReal() > 0);
+        QTRY_COMPARE(shape->property("color").value<QColor>(), QColor(Qt::black));
     }
 
     void aSurfaceOverTheIslandIsSeen() {

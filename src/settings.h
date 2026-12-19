@@ -14,6 +14,8 @@ class Settings : public QObject {
     Q_PROPERTY(int alertSeconds READ alertSeconds WRITE setAlertSeconds NOTIFY changed)
     // Frosted glass: the island see-through, over a blur of what is behind it.
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY changed)
+    // Black and joined to the edge of the screen, as a Mac's notch.
+    Q_PROPERTY(bool notch READ notch WRITE setNotch NOTIFY changed)
     // Hidden: nothing at the top of the screen until something changes (the
     // charger, a switch, the volume) or the pointer reaches the top edge.
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed)
@@ -50,6 +52,8 @@ public:
     void setAlertSeconds(int seconds);
     bool glass() const { return m_glass; }
     void setGlass(bool on);
+    bool notch() const { return m_notch; }
+    void setNotch(bool on);
     bool hidden() const { return m_hidden; }
     void setHidden(bool on);
     int edgePressure() const { return m_edgePressure; }
@@ -80,6 +84,7 @@ private:
     bool m_compactBattery = false;
     int m_alertSeconds = 10;
     bool m_glass = false;
+    bool m_notch = false;
     bool m_hidden = false;
     int m_edgePressure = 0;
     int m_edgePressureBefore = 0; // the last one that wasn't never

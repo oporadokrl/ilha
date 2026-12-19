@@ -29,6 +29,8 @@ public:
 
     // At the foot of the screen rather than the top (the settings' position).
     Q_INVOKABLE void setBottom(QWindow *window, bool on);
+    // Against the edge itself, with no margin.
+    Q_INVOKABLE void setFlush(QWindow *window, bool on);
 
     // The part of the window that takes the pointer, in window coordinates.
     Q_INVOKABLE void setInputRegion(QWindow *window, const QRectF &rect);
@@ -59,5 +61,6 @@ private:
 
 private:
     static bool s_bottom;
+    static bool s_flush;
     static void place(LayerShellQt::Window *layer);
 };
