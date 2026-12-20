@@ -560,6 +560,9 @@ private slots:
         QCOMPARE(shape->property("topLeftRadius").toReal(), 0.0);
         QVERIFY(shape->property("bottomLeftRadius").toReal() > 0);
         QTRY_COMPARE(shape->property("color").value<QColor>(), QColor(Qt::black));
+        QQmlExpression(qmlContext(island.window), island.window, "Settings.notchColor = 'pink'").evaluate();
+        QTRY_COMPARE(shape->property("color").value<QColor>(), QColor("#ffd1dc"));
+        QVERIFY(island.window->property("words").value<QColor>().lightnessF() < 0.3);
     }
 
     void theBatteryAlertsBelow15Percent() {

@@ -16,6 +16,8 @@ class Settings : public QObject {
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY changed)
     // Black and joined to the edge of the screen, as a Mac's notch.
     Q_PROPERTY(bool notch READ notch WRITE setNotch NOTIFY changed)
+    // The notch's background: empty for black, or a pastel's name.
+    Q_PROPERTY(QString notchColor READ notchColor WRITE setNotchColor NOTIFY changed)
     // Hidden: nothing at the top of the screen until something changes (the
     // charger, a switch, the volume) or the pointer reaches the top edge.
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed)
@@ -54,6 +56,8 @@ public:
     void setGlass(bool on);
     bool notch() const { return m_notch; }
     void setNotch(bool on);
+    QString notchColor() const { return m_notchColor; }
+    void setNotchColor(const QString &color);
     bool hidden() const { return m_hidden; }
     void setHidden(bool on);
     int edgePressure() const { return m_edgePressure; }
@@ -85,6 +89,7 @@ private:
     int m_alertSeconds = 10;
     bool m_glass = false;
     bool m_notch = false;
+    QString m_notchColor;
     bool m_hidden = false;
     int m_edgePressure = 0;
     int m_edgePressureBefore = 0; // the last one that wasn't never

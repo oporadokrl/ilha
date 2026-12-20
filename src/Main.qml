@@ -20,9 +20,9 @@ ApplicationWindow {
     title: "Ilha"
     color: "transparent"
 
-    Material.theme: Theme.light && !notch ? Material.Light : Material.Dark
-    Material.accent: Theme.accent
-    Material.background: notch ? "#000000" : Theme.shell.surface
+    Material.theme: (Theme.light && !notch) || pastel ? Material.Light : Material.Dark
+    Material.accent: accent
+    Material.background: notch ? paint : Theme.shell.surface
     Material.foreground: words
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
@@ -34,7 +34,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible || notchColor.popup.visible
     readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing
     // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
     // listens, writes it down and says where it went, over anything else.
@@ -156,19 +156,35 @@ ApplicationWindow {
     // Joined to the edge of the screen and black, as a Mac's notch: it wins
     // over glass and the theme's light colors.
     readonly property bool notch: Settings.notch
-    readonly property color ink: notch ? "#f5f5f7" : Theme.foreground
-    readonly property color words: notch ? "#f5f5f7" : Theme.shell.text
+    // The notch's background: black, or one of these, which take dark words
+    // and the theme's colors darkened to be read on them.
+    readonly property var pastels: ({ pink: "#ffd1dc", peach: "#ffdab9", yellow: "#fff1b8",
+        green: "#cdeac0", blue: "#c5dcf7", lilac: "#e0d1f5" })
+    readonly property bool pastel: notch && pastels.hasOwnProperty(Settings.notchColor)
+    function shade(color) { return pastel ? Qt.darker(color, 1.9) : color }
+    readonly property color accent: shade(Theme.accent)
+    readonly property color accentForeground: pastel ? "#ffffff" : Theme.accentForeground
+    readonly property var hues: {
+        const shaded = {}
+        for (const name in Theme.colors)
+            shaded[name] = shade(Theme.colors[name])
+        return shaded
+    }
+    readonly property color ink: !notch ? Theme.foreground : pastel ? "#1d1d1f" : "#f5f5f7"
+    readonly property color words: !notch ? Theme.shell.text : pastel ? "#1d1d1f" : "#f5f5f7"
+    // What the notch's fills and rims are a wash of.
+    readonly property color wash: pastel ? "#000000" : frost
     readonly property bool glass: Settings.glass && !notch
     // How long every animation takes, from the settings: 1 as they are, 2
     // twice as slow, 0 none at all.
     readonly property real motion: Settings.animationTime / 100
     readonly property color frost: "#ffffff"
-    readonly property color paint: notch ? "#000000" : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
-    readonly property color edge: notch ? Qt.alpha(frost, 0.14) : glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
-    readonly property color controlFill: notch ? Qt.alpha(frost, 0.08) : glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
-    readonly property color controlBorder: notch ? Qt.alpha(frost, 0.12) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
-    readonly property color hoverFill: notch ? Qt.alpha(frost, 0.16) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
-    readonly property color hoverBorder: notch ? Qt.alpha(frost, 0.28) : glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
+    readonly property color paint: notch ? (pastel ? pastels[Settings.notchColor] : "#000000") : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
+    readonly property color edge: notch ? Qt.alpha(wash, 0.14) : glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
+    readonly property color controlFill: notch ? Qt.alpha(wash, 0.08) : glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
+    readonly property color controlBorder: notch ? Qt.alpha(wash, 0.12) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
+    readonly property color hoverFill: notch ? Qt.alpha(wash, 0.16) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.16) : Theme.shell.hoverFill
+    readonly property color hoverBorder: notch ? Qt.alpha(wash, 0.28) : glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
 
     property bool settingsOpen: false
     // The plugin store, opened from the settings.
@@ -313,10 +329,10 @@ ApplicationWindow {
     // A named theme color ("red"), a color of its own ("#ff8800"), or the accent.
     function tint(item: var): color {
         if (item.error !== "" || item.urgent)
-            return Theme.colors.red
+            return win.hues.red
         if (item.color.startsWith("#"))
-            return item.color
-        return Theme.colors[item.color] || Theme.accent
+            return shade(item.color)
+        return win.hues[item.color] || win.accent
     }
     function headline(item: var): string {
         if (item.error === "start")
@@ -493,11 +509,11 @@ ApplicationWindow {
                         angle: aura.angle
                         centerX: auraShape.width / 2
                         centerY: auraShape.height / 2
-                        GradientStop { position: 0; color: Theme.accent }
-                        GradientStop { position: 0.25; color: Theme.colors.magenta }
-                        GradientStop { position: 0.5; color: Theme.colors.blue }
-                        GradientStop { position: 0.75; color: Theme.colors.cyan }
-                        GradientStop { position: 1; color: Theme.accent }
+                        GradientStop { position: 0; color: win.accent }
+                        GradientStop { position: 0.25; color: win.hues.magenta }
+                        GradientStop { position: 0.5; color: win.hues.blue }
+                        GradientStop { position: 0.75; color: win.hues.cyan }
+                        GradientStop { position: 1; color: win.accent }
                     }
                     PathRectangle {
                         width: auraShape.width
@@ -547,12 +563,14 @@ ApplicationWindow {
                 x: modelData ? island.x + island.width : island.x - width
                 y: win.bottom ? island.y + island.height - height : island.y
                 visible: win.notch && island.opacity > 0
+                readonly property color fill: win.paint
+                onFillChanged: requestPaint()
                 opacity: island.opacity
                 transform: Scale { origin.x: 5; origin.y: 5; xScale: modelData ? -1 : 1; yScale: win.bottom ? -1 : 1 }
                 onPaint: {
                     const context = getContext("2d")
                     context.reset()
-                    context.fillStyle = "#000000"
+                    context.fillStyle = fill
                     context.moveTo(0, 0)
                     context.lineTo(width, 0)
                     context.lineTo(width, height)
@@ -616,7 +634,7 @@ ApplicationWindow {
             color: win.paint
             border.width: win.notch ? (alarmed ? 1 : 0) : win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
             // In the accent color if the settings ask, always but for an alarm.
-            border.color: alarmed && !win.voicing ? Theme.colors.red : Settings.accentBorder || win.voicing ? Theme.accent
+            border.color: alarmed && !win.voicing ? win.hues.red : Settings.accentBorder || win.voicing ? win.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 * win.motion } }
             Behavior on color { ColorAnimation { duration: 200 * win.motion } }
@@ -719,13 +737,13 @@ ApplicationWindow {
                     implicitHeight: 7
                     radius: 3.5
                     // Quieter while Do Not Disturb holds them back.
-                    color: Notifications.doNotDisturb ? Theme.colors.muted : Theme.accent
+                    color: Notifications.doNotDisturb ? win.hues.muted : win.accent
                 }
                 Label {
                     visible: win.news !== null
                     textFormat: Text.PlainText
                     text: win.news !== null ? win.glyph(win.news) : ""
-                    color: win.news !== null ? win.tint(win.news) : Theme.accent
+                    color: win.news !== null ? win.tint(win.news) : win.accent
                     font.pixelSize: 13
                 }
                 Label {
@@ -736,7 +754,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     text: win.news !== null ? win.headline(win.news)
                         : win.items.length === 0 ? qsTr("No plugins yet") : ""
-                    color: win.news !== null ? win.ink : Theme.colors.muted
+                    color: win.news !== null ? win.ink : win.hues.muted
                     font.pixelSize: 13
                     font.bold: win.news !== null
                 }
@@ -774,7 +792,7 @@ ApplicationWindow {
                     width: parent.width * Math.max(0, win.news !== null ? win.news.progress : 0)
                     height: parent.height
                     radius: 1
-                    color: win.news !== null ? win.tint(win.news) : Theme.accent
+                    color: win.news !== null ? win.tint(win.news) : win.accent
                 }
             }
 
@@ -798,7 +816,7 @@ ApplicationWindow {
                     id: splashGlyph
                     textFormat: Text.PlainText
                     text: win.splash.id !== undefined ? (win.glyph(win.splash) || "•") : ""
-                    color: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
+                    color: win.splash.id !== undefined ? win.tint(win.splash) : win.accent
                     font.pixelSize: 52
                     // It arrives with a little bounce.
                     SequentialAnimation on scale {
@@ -840,7 +858,7 @@ ApplicationWindow {
                             width: parent.width * Math.max(0, Math.min(1, win.splash.progress ?? 0))
                             height: parent.height
                             radius: 3
-                            color: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
+                            color: win.splash.id !== undefined ? win.tint(win.splash) : win.accent
                             Behavior on width { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
                         }
                     }
@@ -860,7 +878,7 @@ ApplicationWindow {
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 260 * win.motion; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380 * win.motion; easing.type: Easing.OutBack } }
-                readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : Theme.accent
+                readonly property color tint: win.splash.id !== undefined ? win.tint(win.splash) : win.accent
                 property real progress: Math.max(0, Math.min(1, win.splash.progress ?? 0))
                 Behavior on progress { NumberAnimation { duration: 600 * win.motion; easing.type: Easing.OutCubic } }
 
@@ -940,9 +958,9 @@ ApplicationWindow {
                     Behavior on opacity { NumberAnimation { duration: 200 } }
                     property real phase: 0
                     readonly property var strands: [
-                        { color: Theme.accent, frequency: 1.6, speed: 1.0, weight: 1 },
-                        { color: Theme.colors.magenta, frequency: 2.3, speed: -1.3, weight: 0.7 },
-                        { color: Theme.colors.cyan, frequency: 3.1, speed: 1.7, weight: 0.5 }
+                        { color: win.accent, frequency: 1.6, speed: 1.0, weight: 1 },
+                        { color: win.hues.magenta, frequency: 2.3, speed: -1.3, weight: 0.7 },
+                        { color: win.hues.cyan, frequency: 3.1, speed: 1.7, weight: 0.5 }
                     ]
                     FrameAnimation {
                         running: waves.visible
@@ -992,9 +1010,9 @@ ApplicationWindow {
                         layer.enabled: true
                         Repeater {
                             model: [
-                                { color: Theme.accent, offset: 0, speed: 1 },
-                                { color: Theme.colors.magenta, offset: 2.1, speed: -1.3 },
-                                { color: Theme.colors.cyan, offset: 4.2, speed: 0.8 }
+                                { color: win.accent, offset: 0, speed: 1 },
+                                { color: win.hues.magenta, offset: 2.1, speed: -1.3 },
+                                { color: win.hues.cyan, offset: 4.2, speed: 0.8 }
                             ]
                             delegate: Rectangle {
                                 required property var modelData
@@ -1037,7 +1055,7 @@ ApplicationWindow {
                         width: parent.width
                         height: width
                         radius: width / 2
-                        color: Theme.accent
+                        color: win.accent
                         opacity: Voice.speaking ? 0.3 : 0
                         scale: Voice.speaking ? 1 + Voice.level * 0.6 : 0.6
                         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -1048,14 +1066,14 @@ ApplicationWindow {
                         width: 26
                         height: 26
                         radius: 13
-                        color: Voice.speaking ? Theme.accent : win.controlFill
+                        color: Voice.speaking ? win.accent : win.controlFill
                         Behavior on color { ColorAnimation { duration: 150 } }
                         Label {
                             anchors.centerIn: parent
                             textFormat: Text.PlainText
                             text: "\u{F036C}"
                             font.pixelSize: 15
-                            color: Voice.speaking ? Theme.accentForeground : win.words
+                            color: Voice.speaking ? win.accentForeground : win.words
                         }
                     }
                     // Waiting, it breathes, so it is plainly on.
@@ -1084,7 +1102,7 @@ ApplicationWindow {
                     anchors.bottomMargin: win.notch && win.bottom ? -border.width : 0
                     color: "transparent"
                     border.width: 2
-                    border.color: Theme.accent
+                    border.color: win.accent
                     opacity: Voice.speaking ? 0.45 + Voice.level * 0.55 : 0
                     Behavior on opacity { NumberAnimation { duration: 120 } }
                 }
@@ -1098,7 +1116,7 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     font.pixelSize: 11
                     font.weight: Voice.speaking ? Font.DemiBold : Font.Normal
-                    color: Voice.speaking ? Theme.accent : win.words
+                    color: Voice.speaking ? win.accent : win.words
                     opacity: Voice.speaking ? 1 : 0.65
                     Behavior on color { ColorAnimation { duration: 150 } }
                     text: Voice.state === "transcribing" ? qsTr("Writing it down…")
@@ -1189,7 +1207,7 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         font.pixelSize: 14
-                        color: Voice.state === "failed" ? Theme.colors.red : win.words
+                        color: Voice.state === "failed" ? win.hues.red : win.words
                         visible: !win.prompting
                         text: Voice.text
                     }
@@ -1258,14 +1276,14 @@ ApplicationWindow {
                         contentItem: Label {
                             text: parent.text
                             font: parent.font
-                            color: Theme.accentForeground
+                            color: win.accentForeground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
                         background: Rectangle {
                             implicitHeight: 34
                             radius: Math.min(height / 2, Math.max(Theme.radius, 8))
-                            color: parent.hovered ? Qt.lighter(Theme.accent, 1.12) : Theme.accent
+                            color: parent.hovered ? Qt.lighter(win.accent, 1.12) : win.accent
                         }
                         onClicked: Settings.showAgain()
                     }
@@ -1455,7 +1473,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     textFormat: Text.PlainText
                                     text: win.glyph(toggle.modelData) || "•"
-                                    color: toggle.modelData.on ? Theme.accentForeground : win.ink
+                                    color: toggle.modelData.on ? win.accentForeground : win.ink
                                     opacity: toggle.modelData.on ? 1 : 0.7
                                     font.pixelSize: 15
                                 }
@@ -1635,7 +1653,7 @@ ApplicationWindow {
                             Label {
                                 textFormat: Text.PlainText
                                 text: win.panelItem !== null ? win.glyph(win.panelItem) : ""
-                                color: win.panelItem !== null ? win.tint(win.panelItem) : Theme.accent
+                                color: win.panelItem !== null ? win.tint(win.panelItem) : win.accent
                                 font.pixelSize: 18
                             }
                             ColumnLayout {
@@ -1710,7 +1728,7 @@ ApplicationWindow {
                                 implicitHeight: 36
                                 radius: Math.min(18, Theme.radius)
                                 color: win.hoverFill
-                                border.color: inputField.activeFocus ? Theme.accent : "transparent"
+                                border.color: inputField.activeFocus ? win.accent : "transparent"
                                 border.width: 1
                                 // The scrolling panel around it keeps the press:
                                 // a tap anywhere on the bar writes in it.
@@ -1773,7 +1791,7 @@ ApplicationWindow {
                                         enabled: inputField.text.trim() !== ""
                                         text: "\udb80\udf11"
                                         font.pixelSize: 16
-                                        Material.foreground: Theme.accent
+                                        Material.foreground: win.accent
                                         onClicked: panelInput.send()
                                     }
                                 }
@@ -1786,7 +1804,7 @@ ApplicationWindow {
                                 wrapMode: Text.Wrap
                                 textFormat: Text.PlainText
                                 text: panelInput.input.note || ""
-                                color: panelInput.input.error ? Theme.colors.red : win.ink
+                                color: panelInput.input.error ? win.hues.red : win.ink
                                 opacity: panelInput.input.error ? 1 : 0.6
                                 font.pixelSize: 11
                             }
@@ -1929,6 +1947,50 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 checked: Settings.notch
                                 onToggled: { win.pinned = true; Settings.notch = checked }
+                            }
+                        }
+
+                        RowLayout {
+                            visible: Settings.notch
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Notch color")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("The notch's background.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: notchColor
+                                objectName: "notchColor"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: Theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                readonly property var ids: ["", "pink", "peach", "yellow", "green", "blue", "lilac"]
+                                model: [qsTr("Black"), qsTr("Pink"), qsTr("Peach"), qsTr("Yellow"), qsTr("Green"), qsTr("Blue"), qsTr("Lilac")]
+                                currentIndex: Math.max(0, ids.indexOf(Settings.notchColor))
+                                onActivated: index => Settings.notchColor = ids[index]
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: notchColor.popup
+                                    function onOpened() { notchColor.popup.forceActiveFocus() }
+                                }
                             }
                         }
 
@@ -2348,7 +2410,7 @@ ApplicationWindow {
                                 write: qsTr("Couldn't write to the plugins folder."),
                                 remove: qsTr("Couldn't move the plugin to the trash.")
                             })[Store.problem] || ""
-                            color: Store.problem === "offline" ? win.ink : Theme.colors.red
+                            color: Store.problem === "offline" ? win.ink : win.hues.red
                             opacity: Store.problem === "offline" ? 0.6 : 1
                             font.pixelSize: 12
                         }
@@ -2398,7 +2460,7 @@ ApplicationWindow {
                                             horizontalAlignment: Text.AlignHCenter
                                             textFormat: Text.PlainText
                                             text: entry.modelData.icon || "\uf12e"
-                                            color: Theme.accent
+                                            color: win.accent
                                             font.pixelSize: 16
                                         }
                                         ColumnLayout {
@@ -2428,7 +2490,7 @@ ApplicationWindow {
                                             focusPolicy: Qt.NoFocus
                                             enabled: Store.busy === ""
                                             Material.roundedScale: Theme.radius
-                                            Material.foreground: section.modelData.installed ? Theme.colors.red : Theme.accent
+                                            Material.foreground: section.modelData.installed ? win.hues.red : win.accent
                                             font.pixelSize: 12
                                             font.capitalization: Font.MixedCase
                                             text: section.modelData.installed ? qsTr("Remove")
@@ -2502,7 +2564,7 @@ ApplicationWindow {
                             text: (Notifications.doNotDisturb ? "  " : "  ") + qsTr("Do Not Disturb")
                             font.pixelSize: 12
                             font.capitalization: Font.MixedCase
-                            Material.foreground: Notifications.doNotDisturb ? Theme.accent : win.ink
+                            Material.foreground: Notifications.doNotDisturb ? win.accent : win.ink
                             onClicked: Notifications.doNotDisturb = !Notifications.doNotDisturb
                         }
                         Item { Layout.fillWidth: true }
@@ -2595,7 +2657,7 @@ ApplicationWindow {
                         visible: !groupPicture.visible
                         textFormat: Text.PlainText
                         text: group.data_.glyph || "\uf0f3"
-                        color: Theme.accent
+                        color: win.accent
                         font.pixelSize: 14
                     }
                 }
@@ -2611,13 +2673,13 @@ ApplicationWindow {
                     implicitWidth: Math.max(18, count.implicitWidth + 10)
                     implicitHeight: 16
                     radius: 8
-                    color: Theme.accent
+                    color: win.accent
                     Label {
                         id: count
                         anchors.centerIn: parent
                         textFormat: Text.PlainText
                         text: String(group.group_.notes.length)
-                        color: Theme.accentForeground
+                        color: win.accentForeground
                         font.pixelSize: 10
                         font.bold: true
                     }
@@ -2670,7 +2732,7 @@ ApplicationWindow {
             radius: Math.min(6, Theme.radius)
             color: index_ === win.selected ? win.hoverFill : "transparent"
             border.width: data_.critical ? 1 : index_ === win.selected ? Theme.shell.hoverBorderWidth : 0
-            border.color: data_.critical ? Theme.colors.red : win.hoverBorder
+            border.color: data_.critical ? win.hues.red : win.hoverBorder
 
             HoverHandler {
                 id: noteHover
@@ -2706,7 +2768,7 @@ ApplicationWindow {
                         visible: !picture.visible
                         textFormat: Text.PlainText
                         text: note.data_.glyph || ""
-                        color: note.data_.critical ? Theme.colors.red : Theme.accent
+                        color: note.data_.critical ? win.hues.red : win.accent
                         font.pixelSize: note.open ? 20 : 14
                     }
                 }
@@ -2915,8 +2977,8 @@ ApplicationWindow {
                             width: 28
                             height: 28
                             radius: 14
-                            color: cell.today ? Theme.accent : dayHover.hovered ? win.hoverFill : "transparent"
-                            border.color: Theme.accent
+                            color: cell.today ? win.accent : dayHover.hovered ? win.hoverFill : "transparent"
+                            border.color: win.accent
                             border.width: cell.chosen && !cell.today ? 1.5 : 0
                         }
                         HoverHandler { id: dayHover; cursorShape: Qt.PointingHandCursor }
@@ -2932,7 +2994,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             textFormat: Text.PlainText
                             text: cell.day.getDate().toLocaleString(Qt.locale(), 'f', 0)
-                            color: cell.today ? Theme.accentForeground : win.ink
+                            color: cell.today ? win.accentForeground : win.ink
                             opacity: cell.inMonth ? 1 : 0.3
                             font.pixelSize: 12
                             font.bold: cell.today
@@ -2946,7 +3008,7 @@ ApplicationWindow {
                             width: 4
                             height: 4
                             radius: 2
-                            color: cell.today ? Theme.accentForeground : Theme.accent
+                            color: cell.today ? win.accentForeground : win.accent
                             opacity: cell.inMonth ? 1 : 0.4
                         }
                     }
@@ -3037,7 +3099,7 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             textFormat: Text.PlainText
                             text: panelRow.modelData.icon
-                            color: Theme.accent
+                            color: win.accent
                             font.pixelSize: 16
                         }
                         ColumnLayout {
@@ -3114,7 +3176,7 @@ ApplicationWindow {
                     Label {
                         Layout.preferredWidth: 60
                         text: modelData.keys
-                        color: Theme.accent
+                        color: win.accent
                         font.bold: true
                     }
                     Label { text: modelData.action }
