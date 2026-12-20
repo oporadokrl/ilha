@@ -2088,6 +2088,13 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTest::mouseClick(window, Qt::LeftButton, {}, gear->mapToScene(QPointF(gear->width() / 2, gear->height() / 2)).toPoint());
         QTRY_VERIFY(window->property("settingsOpen").toBool());
         QVERIFY(window->property("pinned").toBool());
+        // The groups come closed: a click on a title opens it.
+        auto *group = item(window->contentItem(), "group_alerts");
+        QVERIFY(group);
+        QTRY_VERIFY(group->isVisible() && group->width() > 0);
+        QTest::qWait(1000);
+        QVERIFY(!item(window->contentItem(), "alertTime")->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {}, group->mapToScene(QPointF(group->width() / 2, group->height() / 2)).toPoint());
         auto *alertTime = item(window->contentItem(), "alertTime");
         QVERIFY(alertTime);
         QTRY_VERIFY(alertTime->isVisible() && alertTime->width() > 0);

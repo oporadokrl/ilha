@@ -187,6 +187,8 @@ ApplicationWindow {
     readonly property color hoverBorder: notch ? Qt.alpha(wash, 0.28) : glass ? Qt.alpha(frost, Theme.light ? 0.9 : 0.3) : Theme.shell.hoverBorder
 
     property bool settingsOpen: false
+    // The settings group shown open, if any: all closed to begin with.
+    property string openGroup: ""
     // The plugin store, opened from the settings.
     property bool storeOpen: false
     readonly property bool overview: panelItem === null && !settingsOpen && !storeOpen
@@ -1246,7 +1248,7 @@ ApplicationWindow {
                 // Each view starts at its top, not where the last was scrolled.
                 Connections {
                     target: win
-                    function onSettingsOpenChanged() { list.contentY = 0 }
+                    function onSettingsOpenChanged() { list.contentY = 0; win.openGroup = "" }
                     function onStoreOpenChanged() { list.contentY = 0 }
                 }
 
@@ -1860,548 +1862,632 @@ ApplicationWindow {
                         }
 
                         // One setting: the label and what it does, its switch.
-                        Label {
-                            objectName: "settingsGroup"
+                        // A group's title: a click opens it, closing the rest.
+                        AbstractButton {
+                            objectName: "group_appearance"
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
-                            Layout.topMargin: 4
-                            Layout.bottomMargin: 2
-                            textFormat: Text.PlainText
-                            text: qsTr("Appearance")
-                            color: win.accent
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
+                            Layout.rightMargin: 8
+                            implicitHeight: 34
+                            focusPolicy: Qt.NoFocus
+                            readonly property bool open: win.openGroup === "appearance"
+                            onClicked: { win.pinned = true; win.openGroup = open ? "" : "appearance" }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            contentItem: RowLayout {
                                 Label {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
                                     textFormat: Text.PlainText
-                                    text: qsTr("Glass")
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Frosted glass: the island lets what is behind it show through, blurred.")
-                                    opacity: 0.6
+                                    text: qsTr("Appearance")
+                                    color: win.accent
                                     font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.capitalization: Font.AllUppercase
+                                }
+                                Label {
+                                    text: "›"
+                                    color: win.accent
+                                    font.pixelSize: 18
+                                    rotation: parent.parent.open ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 160 * win.motion } }
                                 }
                             }
-                            Switch {
-                                objectName: "glassSwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.glass
-                                onToggled: { win.pinned = true; Settings.glass = checked }
-                            }
                         }
-
-                        RowLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            visible: win.openGroup === "appearance"
+                            spacing: parent.spacing
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Notch")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Glass")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Frosted glass: the island lets what is behind it show through, blurred.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Black and joined to the edge of the screen, as a Mac's notch.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
+                                Switch {
+                                    objectName: "glassSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.glass
+                                    onToggled: { win.pinned = true; Settings.glass = checked }
                                 }
                             }
-                            Switch {
-                                objectName: "notchSwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.notch
-                                onToggled: { win.pinned = true; Settings.notch = checked }
-                            }
-                        }
 
-                        RowLayout {
-                            visible: Settings.notch
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Notch color")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Notch")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Black and joined to the edge of the screen, as a Mac's notch.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("The notch's background.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
+                                Switch {
+                                    objectName: "notchSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.notch
+                                    onToggled: { win.pinned = true; Settings.notch = checked }
                                 }
                             }
-                            ComboBox {
-                                id: notchColor
-                                objectName: "notchColor"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                readonly property var ids: ["", "pink", "peach", "yellow", "green", "blue", "lilac"]
-                                model: [qsTr("Black"), qsTr("Pink"), qsTr("Peach"), qsTr("Yellow"), qsTr("Green"), qsTr("Blue"), qsTr("Lilac")]
-                                currentIndex: Math.max(0, ids.indexOf(Settings.notchColor))
-                                onActivated: index => Settings.notchColor = ids[index]
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: notchColor.popup
-                                    function onOpened() { notchColor.popup.forceActiveFocus() }
-                                }
-                            }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
+                                visible: Settings.notch
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Accent border")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Notch color")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("The notch's background.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("The island's border in the theme's accent color.")
-                                    opacity: 0.6
+                                ComboBox {
+                                    id: notchColor
+                                    objectName: "notchColor"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
                                     font.pixelSize: 12
+                                    readonly property var ids: ["", "pink", "peach", "yellow", "green", "blue", "lilac"]
+                                    model: [qsTr("Black"), qsTr("Pink"), qsTr("Peach"), qsTr("Yellow"), qsTr("Green"), qsTr("Blue"), qsTr("Lilac")]
+                                    currentIndex: Math.max(0, ids.indexOf(Settings.notchColor))
+                                    onActivated: index => Settings.notchColor = ids[index]
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: notchColor.popup
+                                        function onOpened() { notchColor.popup.forceActiveFocus() }
+                                    }
                                 }
                             }
-                            Switch {
-                                objectName: "accentBorderSwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.accentBorder
-                                onToggled: { win.pinned = true; Settings.accentBorder = checked }
-                            }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Battery in the small island")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Accent border")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("The island's border in the theme's accent color.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Shows the battery's icon beside the time while the island is closed.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
+                                Switch {
+                                    objectName: "accentBorderSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.accentBorder
+                                    onToggled: { win.pinned = true; Settings.accentBorder = checked }
                                 }
                             }
-                            Switch {
-                                objectName: "compactBatterySwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.compactBattery
-                                onToggled: { win.pinned = true; Settings.compactBattery = checked }
-                            }
-                        }
 
-                        Label {
-                            objectName: "settingsGroup"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.topMargin: 14
-                            Layout.bottomMargin: 2
-                            textFormat: Text.PlainText
-                            text: qsTr("Position and visibility")
-                            color: win.accent
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        // At the top of the screen, or at its foot.
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Position")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Battery in the small island")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Shows the battery's icon beside the time while the island is closed.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Where on the screen the island sits.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
-                                }
-                            }
-                            ComboBox {
-                                id: position
-                                objectName: "position"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                model: [qsTr("Top"), qsTr("Bottom")]
-                                currentIndex: Settings.bottom ? 1 : 0
-                                onActivated: index => Settings.bottom = index === 1
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: position.popup
-                                    function onOpened() { position.popup.forceActiveFocus() }
+                                Switch {
+                                    objectName: "compactBatterySwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.compactBattery
+                                    onToggled: { win.pinned = true; Settings.compactBattery = checked }
                                 }
                             }
                         }
 
-                        RowLayout {
+                        // A group's title: a click opens it, closing the rest.
+                        AbstractButton {
+                            objectName: "group_position"
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            Layout.rightMargin: 8
+                            implicitHeight: 34
+                            focusPolicy: Qt.NoFocus
+                            readonly property bool open: win.openGroup === "position"
+                            onClicked: { win.pinned = true; win.openGroup = open ? "" : "position" }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            contentItem: RowLayout {
+                                Label {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Position and visibility")
+                                    color: win.accent
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.capitalization: Font.AllUppercase
+                                }
+                                Label {
+                                    text: "›"
+                                    color: win.accent
+                                    font.pixelSize: 18
+                                    rotation: parent.parent.open ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 160 * win.motion } }
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: win.openGroup === "position"
+                            spacing: parent.spacing
+                            // At the top of the screen, or at its foot.
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Hidden")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Position")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Where on the screen the island sits.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.")
-                                    opacity: 0.6
+                                ComboBox {
+                                    id: position
+                                    objectName: "position"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
                                     font.pixelSize: 12
+                                    model: [qsTr("Top"), qsTr("Bottom")]
+                                    currentIndex: Settings.bottom ? 1 : 0
+                                    onActivated: index => Settings.bottom = index === 1
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: position.popup
+                                        function onOpened() { position.popup.forceActiveFocus() }
+                                    }
                                 }
                             }
-                            Switch {
-                                objectName: "hiddenSwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.hidden
-                                onToggled: { win.pinned = true; Settings.hidden = checked }
-                            }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            visible: Settings.hidden
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Edge pressure")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Hidden")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Nothing at the top of the screen until something changes, such as the charger or the volume, or the pointer reaches the top edge.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
+                                Switch {
+                                    objectName: "hiddenSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.hidden
+                                    onToggled: { win.pinned = true; Settings.hidden = checked }
                                 }
                             }
-                            ComboBox {
-                                id: edgePressure
-                                objectName: "edgePressure"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                readonly property list<int> milliseconds: [0, 200, 500, 1000, -1]
-                                model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm"), qsTr("Never")]
-                                // A value set by hand in the file shows as the nearest choice.
-                                currentIndex: {
-                                    let best = 0
-                                    for (let i = 0; i < milliseconds.length; ++i)
-                                        if (Math.abs(milliseconds[i] - Settings.edgePressure) < Math.abs(milliseconds[best] - Settings.edgePressure))
-                                            best = i
-                                    return best
-                                }
-                                onActivated: index => Settings.edgePressure = milliseconds[index]
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: edgePressure.popup
-                                    function onOpened() { edgePressure.popup.forceActiveFocus() }
-                                }
-                            }
-                        }
 
-                        Label {
-                            objectName: "settingsGroup"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.topMargin: 14
-                            Layout.bottomMargin: 2
-                            textFormat: Text.PlainText
-                            text: qsTr("Animation and alerts")
-                            color: win.accent
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                visible: Settings.hidden
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Icons only")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Edge pressure")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("How long the pointer has to press on the top edge before the hidden island comes down. Never: it comes down only for a change of status or a notification; only the plugins that show changes run, and the key binding opens it to bring it back.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.")
-                                    opacity: 0.6
+                                ComboBox {
+                                    id: edgePressure
+                                    objectName: "edgePressure"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
                                     font.pixelSize: 12
+                                    readonly property list<int> milliseconds: [0, 200, 500, 1000, -1]
+                                    model: [qsTr("None"), qsTr("Light"), qsTr("Medium"), qsTr("Firm"), qsTr("Never")]
+                                    // A value set by hand in the file shows as the nearest choice.
+                                    currentIndex: {
+                                        let best = 0
+                                        for (let i = 0; i < milliseconds.length; ++i)
+                                            if (Math.abs(milliseconds[i] - Settings.edgePressure) < Math.abs(milliseconds[best] - Settings.edgePressure))
+                                                best = i
+                                        return best
+                                    }
+                                    onActivated: index => Settings.edgePressure = milliseconds[index]
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: edgePressure.popup
+                                        function onOpened() { edgePressure.popup.forceActiveFocus() }
+                                    }
                                 }
-                            }
-                            Switch {
-                                objectName: "iconSplashSwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.iconSplash
-                                onToggled: { win.pinned = true; Settings.iconSplash = checked }
                             }
                         }
 
-                        RowLayout {
+                        // A group's title: a click opens it, closing the rest.
+                        AbstractButton {
+                            objectName: "group_alerts"
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
+                            Layout.rightMargin: 8
+                            implicitHeight: 34
+                            focusPolicy: Qt.NoFocus
+                            readonly property bool open: win.openGroup === "alerts"
+                            onClicked: { win.pinned = true; win.openGroup = open ? "" : "alerts" }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            contentItem: RowLayout {
+                                Label {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Animation and alerts")
+                                    color: win.accent
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.capitalization: Font.AllUppercase
+                                }
+                                Label {
+                                    text: "›"
+                                    color: win.accent
+                                    font.pixelSize: 18
+                                    rotation: parent.parent.open ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 160 * win.motion } }
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: win.openGroup === "alerts"
+                            spacing: parent.spacing
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Animation time")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Icons only")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("A change of status, such as the charger or the volume, shows as a big icon, inside a ring when it has a meter.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("How long the island takes to grow, shrink and fade.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
+                                Switch {
+                                    objectName: "iconSplashSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.iconSplash
+                                    onToggled: { win.pinned = true; Settings.iconSplash = checked }
                                 }
                             }
-                            ComboBox {
-                                id: animationTime
-                                objectName: "animationTime"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                readonly property list<int> percents: [0, 50, 100, 150, 200]
-                                model: [qsTr("Off"), qsTr("Fast"), qsTr("Normal"), qsTr("Slow"), qsTr("Slower")]
-                                // A value set by hand in the file shows as the nearest choice.
-                                currentIndex: {
-                                    let best = 0
-                                    for (let i = 0; i < percents.length; ++i)
-                                        if (Math.abs(percents[i] - Settings.animationTime) < Math.abs(percents[best] - Settings.animationTime))
-                                            best = i
-                                    return best
-                                }
-                                onActivated: index => Settings.animationTime = percents[index]
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: animationTime.popup
-                                    function onOpened() { animationTime.popup.forceActiveFocus() }
-                                }
-                            }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.topMargin: 6
-                            spacing: 12
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Alert time")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Animation time")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("How long the island takes to grow, shrink and fade.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.")
-                                    opacity: 0.6
+                                ComboBox {
+                                    id: animationTime
+                                    objectName: "animationTime"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
                                     font.pixelSize: 12
+                                    readonly property list<int> percents: [0, 50, 100, 150, 200]
+                                    model: [qsTr("Off"), qsTr("Fast"), qsTr("Normal"), qsTr("Slow"), qsTr("Slower")]
+                                    // A value set by hand in the file shows as the nearest choice.
+                                    currentIndex: {
+                                        let best = 0
+                                        for (let i = 0; i < percents.length; ++i)
+                                            if (Math.abs(percents[i] - Settings.animationTime) < Math.abs(percents[best] - Settings.animationTime))
+                                                best = i
+                                        return best
+                                    }
+                                    onActivated: index => Settings.animationTime = percents[index]
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: animationTime.popup
+                                        function onOpened() { animationTime.popup.forceActiveFocus() }
+                                    }
                                 }
                             }
-                            ComboBox {
-                                id: alertTime
-                                objectName: "alertTime"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                readonly property list<int> seconds: [5, 10, 30, 60, 300]
-                                model: seconds.map(value => value < 60
-                                    ? qsTr("%Ln s", "", value)
-                                    : qsTr("%Ln min", "", value / 60))
-                                // A value set by hand in the file shows as the nearest choice.
-                                currentIndex: {
-                                    let best = 0
-                                    for (let i = 0; i < seconds.length; ++i)
-                                        if (Math.abs(seconds[i] - Settings.alertSeconds) < Math.abs(seconds[best] - Settings.alertSeconds))
-                                            best = i
-                                    return best
-                                }
-                                onActivated: index => Settings.alertSeconds = seconds[index]
-                                // Choosing keeps the island open, as a click on it does.
-                                onPressedChanged: if (pressed) win.pinned = true
-                                // The list takes the keyboard while open, so Escape and
-                                // the arrows reach it rather than nothing.
-                                Connections {
-                                    target: alertTime.popup
-                                    function onOpened() { alertTime.popup.forceActiveFocus() }
-                                }
-                            }
-                        }
 
-                        Label {
-                            objectName: "settingsGroup"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.topMargin: 14
-                            Layout.bottomMargin: 2
-                            textFormat: Text.PlainText
-                            text: qsTr("Agent")
-                            color: win.accent
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.capitalization: Font.AllUppercase
-                        }
-
-                        // Where what is said to the island (F9) goes.
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            // The agents installed here, asked each time the
-                            // settings open: one may have come or gone.
-                            onVisibleChanged: if (visible) Voice.findAgents()
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Label {
+                                Layout.leftMargin: 8
+                                Layout.topMargin: 6
+                                spacing: 12
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Voice agent")
-                                    font.pixelSize: 13
-                                    font.bold: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Alert time")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Where what you say after F9 goes.")
-                                    opacity: 0.6
+                                ComboBox {
+                                    id: alertTime
+                                    objectName: "alertTime"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
                                     font.pixelSize: 12
+                                    readonly property list<int> seconds: [5, 10, 30, 60, 300]
+                                    model: seconds.map(value => value < 60
+                                        ? qsTr("%Ln s", "", value)
+                                        : qsTr("%Ln min", "", value / 60))
+                                    // A value set by hand in the file shows as the nearest choice.
+                                    currentIndex: {
+                                        let best = 0
+                                        for (let i = 0; i < seconds.length; ++i)
+                                            if (Math.abs(seconds[i] - Settings.alertSeconds) < Math.abs(seconds[best] - Settings.alertSeconds))
+                                                best = i
+                                        return best
+                                    }
+                                    onActivated: index => Settings.alertSeconds = seconds[index]
+                                    // Choosing keeps the island open, as a click on it does.
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    // The list takes the keyboard while open, so Escape and
+                                    // the arrows reach it rather than nothing.
+                                    Connections {
+                                        target: alertTime.popup
+                                        function onOpened() { alertTime.popup.forceActiveFocus() }
+                                    }
                                 }
                             }
-                            ComboBox {
-                                id: voiceAgent
-                                objectName: "voiceAgent"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                // The favorite first, then each installed one; one
-                                // chosen before but gone since still shows.
-                                readonly property var choices: {
-                                    const list = [{ id: "", name: qsTr("Favorite") }].concat(Voice.agents)
-                                    if (Settings.voiceAgent !== "" && !list.some(agent => agent.id === Settings.voiceAgent))
-                                        list.push({ id: Settings.voiceAgent, name: Settings.voiceAgent })
-                                    return list
+                        }
+
+                        // A group's title: a click opens it, closing the rest.
+                        AbstractButton {
+                            objectName: "group_agent"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            implicitHeight: 34
+                            focusPolicy: Qt.NoFocus
+                            readonly property bool open: win.openGroup === "agent"
+                            onClicked: { win.pinned = true; win.openGroup = open ? "" : "agent" }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            contentItem: RowLayout {
+                                Label {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Agent")
+                                    color: win.accent
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.capitalization: Font.AllUppercase
                                 }
-                                model: choices.map(agent => agent.name)
-                                currentIndex: Math.max(0, choices.findIndex(agent => agent.id === Settings.voiceAgent))
-                                onActivated: index => Settings.voiceAgent = choices[index].id
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: voiceAgent.popup
-                                    function onOpened() { voiceAgent.popup.forceActiveFocus() }
+                                Label {
+                                    text: "›"
+                                    color: win.accent
+                                    font.pixelSize: 18
+                                    rotation: parent.parent.open ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 160 * win.motion } }
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: win.openGroup === "agent"
+                            spacing: parent.spacing
+                            // Where what is said to the island (F9) goes.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                // The agents installed here, asked each time the
+                                // settings open: one may have come or gone.
+                                onVisibleChanged: if (visible) Voice.findAgents()
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Voice agent")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Where what you say after F9 goes.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                ComboBox {
+                                    id: voiceAgent
+                                    objectName: "voiceAgent"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 110
+                                    font.pixelSize: 12
+                                    // The favorite first, then each installed one; one
+                                    // chosen before but gone since still shows.
+                                    readonly property var choices: {
+                                        const list = [{ id: "", name: qsTr("Favorite") }].concat(Voice.agents)
+                                        if (Settings.voiceAgent !== "" && !list.some(agent => agent.id === Settings.voiceAgent))
+                                            list.push({ id: Settings.voiceAgent, name: Settings.voiceAgent })
+                                        return list
+                                    }
+                                    model: choices.map(agent => agent.name)
+                                    currentIndex: Math.max(0, choices.findIndex(agent => agent.id === Settings.voiceAgent))
+                                    onActivated: index => Settings.voiceAgent = choices[index].id
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: voiceAgent.popup
+                                        function onOpened() { voiceAgent.popup.forceActiveFocus() }
+                                    }
                                 }
                             }
                         }

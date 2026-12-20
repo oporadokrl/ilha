@@ -86,7 +86,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 **Closed**, the island shows the time and only what is happening right now: music playing, an event about to start, a timer or a screen recording counting, something urgent, or a plugin that has just asked to be seen. A dot beside the time means there are notifications; it turns grey while Do Not Disturb holds them back. The wheel over it turns the volume up or down, or, while a song plays, skips to the next or goes back.
 
-**The settings**, the gear at the foot of the open island (or <kbd>S</kbd>), are kept in `~/.config/ilha/settings.json`:
+**The settings**, the gear at the foot of the open island (or <kbd>S</kbd>), come in groups, opened one at a time by their titles, and are kept in `~/.config/ilha/settings.json`:
 
 <p align="center">
   <img src="docs/settings.png" alt="The settings: battery in the small island, glass, accent border, hidden, icons only, animation time, alert time, voice agent, and position" width="420">
