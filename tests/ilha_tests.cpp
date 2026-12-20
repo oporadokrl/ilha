@@ -1669,10 +1669,12 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         const QString heard = island.dir.path() + "/heard";
         // The volume: hidden, but asking for the wheel.
         plugin(island.plugins(), "volume", (R"(echo '{"scroll": true}'; while read -r line; do echo "volume $line" >> ')" + heard + "'; done").toUtf8());
+        // Ready before the song is there, so the wait is for this one: a turn
+        // while no plugin asks yet would be dropped.
+        QTRY_VERIFY_WITH_TIMEOUT(island.backend.scroll(0), 20000);
         // A song playing asks too, above it.
         plugin(island.plugins(), "music", (R"(echo '{"text": "Song", "priority": 3, "scroll": true}'; while read -r line; do echo "music $line" >> ')" + heard + "'; done").toUtf8());
         QTRY_COMPARE(textOf(island.backend, "music"), QString("Song"));
-        QTRY_VERIFY(island.backend.scroll(0));
         QVERIFY(!ids(island.backend).contains("volume"));
 
         // Two notches up over the closed island, one at a time.
@@ -1690,8 +1692,7 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         // Paused, the song no longer asks: the volume has it.
         island.backend.push("music", R"({"text": "Song", "priority": -20})");
         turn(-120);
-        // A loaded machine can take a while to wake the plugin.
-        QTRY_COMPARE_WITH_TIMEOUT(lines(heard), 2, 20000);
+        QTRY_COMPARE(lines(heard), 2);
         QFile file(heard);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("music scroll up\nvolume scroll down\n"));
