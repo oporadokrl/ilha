@@ -2092,6 +2092,9 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QVERIFY(alertTime);
         QTRY_VERIFY(alertTime->isVisible() && alertTime->width() > 0);
         QTest::qWait(1000);
+        // Far down the settings: scrolled to, as the wheel would.
+        auto *scrolled = item(window->contentItem(), "list");
+        scrolled->setProperty("contentY", scrolled->property("contentY").toReal() + alertTime->mapToScene(QPointF()).y() - 200);
         QTest::mouseClick(window, Qt::LeftButton, {}, alertTime->mapToScene(QPointF(alertTime->width() / 2, alertTime->height() / 2)).toPoint());
         QTRY_VERIFY(window->property("choosing").toBool());
         // The pointer leaves the island for the list: still open.

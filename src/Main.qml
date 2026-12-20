@@ -1243,6 +1243,12 @@ ApplicationWindow {
                 contentHeight: win.minimalView ? minimalContent.implicitHeight : content.implicitHeight
                 interactive: contentHeight > height
                 clip: true
+                // Each view starts at its top, not where the last was scrolled.
+                Connections {
+                    target: win
+                    function onSettingsOpenChanged() { list.contentY = 0 }
+                    function onStoreOpenChanged() { list.contentY = 0 }
+                }
 
                 ColumnLayout {
                     id: minimalContent
@@ -1854,36 +1860,18 @@ ApplicationWindow {
                         }
 
                         // One setting: the label and what it does, its switch.
-                        RowLayout {
+                        Label {
+                            objectName: "settingsGroup"
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Battery in the small island")
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Shows the battery's icon beside the time while the island is closed.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
-                                }
-                            }
-                            Switch {
-                                objectName: "compactBatterySwitch"
-                                focusPolicy: Qt.NoFocus
-                                checked: Settings.compactBattery
-                                onToggled: { win.pinned = true; Settings.compactBattery = checked }
-                            }
+                            Layout.topMargin: 4
+                            Layout.bottomMargin: 2
+                            textFormat: Text.PlainText
+                            text: qsTr("Appearance")
+                            color: win.accent
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.capitalization: Font.AllUppercase
                         }
 
                         RowLayout {
@@ -2037,6 +2025,95 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     wrapMode: Text.Wrap
                                     textFormat: Text.PlainText
+                                    text: qsTr("Battery in the small island")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Shows the battery's icon beside the time while the island is closed.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            Switch {
+                                objectName: "compactBatterySwitch"
+                                focusPolicy: Qt.NoFocus
+                                checked: Settings.compactBattery
+                                onToggled: { win.pinned = true; Settings.compactBattery = checked }
+                            }
+                        }
+
+                        Label {
+                            objectName: "settingsGroup"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 14
+                            Layout.bottomMargin: 2
+                            textFormat: Text.PlainText
+                            text: qsTr("Position and visibility")
+                            color: win.accent
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.capitalization: Font.AllUppercase
+                        }
+
+                        // At the top of the screen, or at its foot.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Position")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: qsTr("Where on the screen the island sits.")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                            }
+                            ComboBox {
+                                id: position
+                                objectName: "position"
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: Theme.radius
+                                implicitWidth: 110
+                                font.pixelSize: 12
+                                model: [qsTr("Top"), qsTr("Bottom")]
+                                currentIndex: Settings.bottom ? 1 : 0
+                                onActivated: index => Settings.bottom = index === 1
+                                onPressedChanged: if (pressed) win.pinned = true
+                                Connections {
+                                    target: position.popup
+                                    function onOpened() { position.popup.forceActiveFocus() }
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
                                     text: qsTr("Hidden")
                                     font.pixelSize: 13
                                     font.bold: true
@@ -2109,6 +2186,19 @@ ApplicationWindow {
                             }
                         }
 
+                        Label {
+                            objectName: "settingsGroup"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 14
+                            Layout.bottomMargin: 2
+                            textFormat: Text.PlainText
+                            text: qsTr("Animation and alerts")
+                            color: win.accent
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.capitalization: Font.AllUppercase
+                        }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -2248,6 +2338,20 @@ ApplicationWindow {
                             }
                         }
 
+                        Label {
+                            objectName: "settingsGroup"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 14
+                            Layout.bottomMargin: 2
+                            textFormat: Text.PlainText
+                            text: qsTr("Agent")
+                            color: win.accent
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.capitalization: Font.AllUppercase
+                        }
+
                         // Where what is said to the island (F9) goes.
                         RowLayout {
                             Layout.fillWidth: true
@@ -2298,49 +2402,6 @@ ApplicationWindow {
                                 Connections {
                                     target: voiceAgent.popup
                                     function onOpened() { voiceAgent.popup.forceActiveFocus() }
-                                }
-                            }
-                        }
-
-                        // At the top of the screen, or at its foot.
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            spacing: 12
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Position")
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                    text: qsTr("Where on the screen the island sits.")
-                                    opacity: 0.6
-                                    font.pixelSize: 12
-                                }
-                            }
-                            ComboBox {
-                                id: position
-                                objectName: "position"
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: Theme.radius
-                                implicitWidth: 110
-                                font.pixelSize: 12
-                                model: [qsTr("Top"), qsTr("Bottom")]
-                                currentIndex: Settings.bottom ? 1 : 0
-                                onActivated: index => Settings.bottom = index === 1
-                                onPressedChanged: if (pressed) win.pinned = true
-                                Connections {
-                                    target: position.popup
-                                    function onOpened() { position.popup.forceActiveFocus() }
                                 }
                             }
                         }
