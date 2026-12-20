@@ -1874,6 +1874,11 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         for (const char key : {'s', 'i'})
             QTest::keyClick(window, key);
         QCOMPARE(field->property("text").toString(), QString("si"));
+        // A long one scrolls: the island stays on the screen.
+        field->setProperty("text", QString("word ").repeated(1200));
+        QTest::qWait(1000);
+        QVERIFY(island->height() < 400);
+        field->setProperty("text", QString("si"));
         QVERIFY(!window->property("settingsOpen").toBool());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(voice.state(), QString("sent"));

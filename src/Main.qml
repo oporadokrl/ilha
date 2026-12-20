@@ -1074,6 +1074,14 @@ ApplicationWindow {
                     parent: island
                     anchors.fill: parent
                     radius: island.radius
+                    // The island's shape; joined to the edge, its line there
+                    // is past it, clipped away.
+                    topLeftRadius: island.topLeftRadius
+                    topRightRadius: island.topRightRadius
+                    bottomLeftRadius: island.bottomLeftRadius
+                    bottomRightRadius: island.bottomRightRadius
+                    anchors.topMargin: win.notch && !win.bottom ? -border.width : 0
+                    anchors.bottomMargin: win.notch && win.bottom ? -border.width : 0
                     color: "transparent"
                     border.width: 2
                     border.color: Theme.accent
@@ -1119,36 +1127,39 @@ ApplicationWindow {
                         text: qsTr("Ask the agent…")
                     }
                     // Empty until written in, and as tall as what is written.
-                    TextArea {
-                        id: promptField
-                        objectName: "promptField"
+                    // As tall as what is written, up to a point; then it scrolls.
+                    ScrollView {
                         Layout.fillWidth: true
-                        Layout.minimumHeight: 48
+                        Layout.preferredHeight: Math.max(48, Math.min(200, promptField.implicitHeight))
                         Layout.topMargin: 4
                         Layout.bottomMargin: 4
                         visible: win.prompting
-                        font.pixelSize: 15
-                        color: win.words
-                        wrapMode: TextEdit.Wrap
-                        // Each side by name: the style's own would win over
-                        // padding, and write above the box.
-                        topPadding: 12
-                        bottomPadding: 12
-                        leftPadding: 14
-                        rightPadding: 14
-                        verticalAlignment: TextEdit.AlignVCenter
-                        background: Rectangle {
-                            radius: 12
-                            color: Qt.alpha(win.words, 0.08)
+                        TextArea {
+                            id: promptField
+                            objectName: "promptField"
+                            font.pixelSize: 15
+                            color: win.words
+                            wrapMode: TextEdit.Wrap
+                            // Each side by name: the style's own would win over
+                            // padding, and write above the box.
+                            topPadding: 12
+                            bottomPadding: 12
+                            leftPadding: 14
+                            rightPadding: 14
+                            verticalAlignment: TextEdit.AlignVCenter
+                            background: Rectangle {
+                                radius: 12
+                                color: Qt.alpha(win.words, 0.08)
+                            }
+                            // Gone, it lets go of the keys, or it would eat the next.
+                            onVisibleChanged: {
+                                if (visible) { clear(); forceActiveFocus() }
+                                else focus = false
+                            }
+                            Keys.onReturnPressed: Voice.send(text)
+                            Keys.onEnterPressed: Voice.send(text)
+                            Keys.onEscapePressed: Voice.cancel()
                         }
-                        // Gone, it lets go of the keys, or it would eat the next.
-                        onVisibleChanged: {
-                            if (visible) { clear(); forceActiveFocus() }
-                            else focus = false
-                        }
-                        Keys.onReturnPressed: Voice.send(text)
-                        Keys.onEnterPressed: Voice.send(text)
-                        Keys.onEscapePressed: Voice.cancel()
                     }
                     Label {
                         Layout.fillWidth: true
