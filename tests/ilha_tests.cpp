@@ -562,6 +562,41 @@ private slots:
         QTRY_COMPARE(shape->property("color").value<QColor>(), QColor(Qt::black));
     }
 
+    void theBatteryAlertsBelow15Percent() {
+        QTemporaryDir dir, bin;
+        const QString level = bin.path() + "/level";
+        auto at = [&](int percent) {
+            QFile file(level);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray::number(percent));
+        };
+        at(15);
+        const QByteArray fake = R"sh(case $1 in
+-e) echo /org/freedesktop/UPower/devices/battery_BAT0 ;;
+-i) printf 'state: discharging\npercentage: %s%%\n' "$(cat LEVEL)" ;;
+*) while sleep 0.5; do echo changed; done ;;
+esac)sh";
+        plugin(bin.path(), "upower", QByteArray(fake).replace("LEVEL", level.toUtf8()));
+        QVERIFY(QFile::copy(QFINDTESTDATA("../src/examples/battery"), dir.path() + "/battery"));
+        QVERIFY(QFile(dir.path() + "/battery").setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", bin.path().toUtf8() + ":" + path);
+        Backend backend(dir.path(), false);
+        auto urgent = [&] {
+            for (const QVariant &entry : backend.items())
+                if (entry.toMap().value("id") == "battery")
+                    return entry.toMap().value("urgent").toBool();
+            return false;
+        };
+        QTRY_COMPARE(textOf(backend, "battery"), QString("15%"));
+        QVERIFY(!urgent());
+        QVERIFY(backend.splash().isEmpty());
+        at(14);
+        QTRY_VERIFY(urgent());
+        QTRY_COMPARE(backend.splash().value("color").toString(), QString("red"));
+        qputenv("PATH", path);
+    }
+
     void aSurfaceOverTheIslandIsSeen() {
         // As the bar comes back over it after the shell restarts.
         const QByteArray over = R"({"eDP-1": {"levels": {"0": [{"namespace": "wallpaper"}],
