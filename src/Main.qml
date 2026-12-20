@@ -703,11 +703,14 @@ ApplicationWindow {
             TapHandler {
                 id: press
                 enabled: !win.expanded && !win.voicing
-                // A splash that stands for a window goes there.
+                // A splash, or the status beside the time, that stands for a
+                // window (Claude waiting in a terminal) goes there.
                 onTapped: {
-                    if (win.splashing && win.splash.window) {
-                        Backend.activate(win.splash.id)
-                        Backend.endSplash()
+                    const target = win.splashing ? win.splash : win.featured
+                    if (target.window) {
+                        Backend.activate(target.id)
+                        if (win.splashing)
+                            Backend.endSplash()
                     } else {
                         win.expand()
                     }

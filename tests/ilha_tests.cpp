@@ -626,6 +626,27 @@ esac)sh";
         qputenv("PATH", path);
     }
 
+    void aClickOnAStatusWithAWindowGoesThereClosed() {
+        QTemporaryDir bin;
+        const QString asked = bin.path() + "/asked";
+        plugin(bin.path(), "hyprctl", "echo \"$*\" >>" + asked.toUtf8() + "; echo ok");
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", bin.path().toUtf8() + ":" + path);
+        Island island;
+        QVERIFY(island.open());
+        island.backend.push("claude", R"({"text": "Claude needs you", "urgent": true, "window": "0x77"})");
+        QTRY_COMPARE(island.backend.featured().value("id").toString(), QString("claude"));
+        auto *capsule = island.find("island");
+        QVERIFY(capsule);
+        QTRY_VERIFY(!island.window->property("splashing").toBool());
+        QTest::qWait(500);
+        QTest::mouseClick(island.window, Qt::LeftButton, {},
+                          capsule->mapToScene(QPointF(capsule->width() / 2, capsule->height() / 2)).toPoint());
+        QTRY_COMPARE(lines(asked), 1);
+        QVERIFY(!island.window->property("expanded").toBool());
+        qputenv("PATH", path);
+    }
+
     void whatIsSaidCanBeReviewedFirst() {
         QTemporaryDir dir;
         plugin(dir.path(), "transcribe", "echo fix the tests");

@@ -16,19 +16,25 @@ waiting=${XDG_RUNTIME_DIR:-/tmp}/ilha-$id
 where=$(basename "$(field .cwd)" 2>/dev/null)
 
 # The session's window, for a click on the island to go to: the terminal it
-# runs under, when that is one window's alone; else the window that was
-# focused as the last prompt was written.
+# runs under, when that is one window's alone. Where one process has several
+# windows (a terminal server), the one that was focused as the last prompt was
+# written. A session with no terminal has none: the focus then is a guess.
 remembered=${XDG_RUNTIME_DIR:-/tmp}/ilha-$id.window
 window() {
-  local pid=$$ clients found
+  local pid=$$ clients found count
   clients=$(hyprctl clients -j) || return
   while ((pid > 1)); do
-    found=$(jq -r --argjson pid "$pid" '[.[] | select(.pid == $pid) | .address] | if length == 1 then .[0] else empty end' <<<"$clients")
-    [[ -n $found ]] && { echo "$found"; return; }
+    count=$(jq --argjson pid "$pid" '[.[] | select(.pid == $pid)] | length' <<<"$clients")
+    if ((count == 1)); then
+      jq -r --argjson pid "$pid" '.[] | select(.pid == $pid) | .address' <<<"$clients"
+      return
+    elif ((count > 1)); then
+      cat "$remembered"
+      return
+    fi
     pid=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status") || break
     [[ -n $pid ]] || break
   done
-  cat "$remembered"
 }
 
 [[ $(cat "$HOME/.config/omarchy/language") == pt* ]] && pt=1
