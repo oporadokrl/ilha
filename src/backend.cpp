@@ -501,7 +501,8 @@ QVariantMap Backend::describe(const Plugin &plugin) const {
     item["progress"] = progress.isValid() ? std::clamp(progress.toDouble(), 0.0, 1.0) : -1.0;
     item["error"] = plugin.error;
     item["errorDetail"] = plugin.error.isEmpty() ? QString() : lastLine(plugin.errors);
-    item["clickable"] = plugin.process && plugin.process->state() == QProcess::Running;
+    item["window"] = windowOf(plugin);
+    item["clickable"] = !windowOf(plugin).isEmpty() || (plugin.process && plugin.process->state() == QProcess::Running);
     return item;
 }
 
@@ -564,9 +565,33 @@ void Backend::endSplash() {
     emit splashChanged();
 }
 
+QString Backend::windowOf(const Plugin &plugin) {
+    static const QRegularExpression address("^0x[0-9a-f]{1,16}$");
+    const QString window = plugin.state.value("window").toString();
+    return address.match(window).hasMatch() ? window : QString();
+}
+
+// Hyprland's window of that address takes the focus. Omarchy's Hyprland is
+// asked in Lua; a plain one, its own way.
+void Backend::focusWindow(const QString &address) {
+    auto *hyprctl = new QProcess(this);
+    connect(hyprctl, &QProcess::finished, this, [hyprctl, address] {
+        if (!hyprctl->readAllStandardOutput().startsWith("ok"))
+            QProcess::startDetached("hyprctl", {"dispatch", "focuswindow", "address:" + address});
+        hyprctl->deleteLater();
+    });
+    hyprctl->start("hyprctl", {"dispatch", "hl.dsp.focus({ window = \"address:" + address + "\" })"});
+}
+
 void Backend::activate(const QString &id) {
     auto it = m_plugins.find(id);
-    if (it == m_plugins.end() || !it->process || it->process->state() != QProcess::Running)
+    if (it == m_plugins.end())
+        return;
+    if (const QString window = windowOf(*it); !window.isEmpty()) {
+        focusWindow(window);
+        return;
+    }
+    if (!it->process || it->process->state() != QProcess::Running)
         return;
     it->process->write("click\n");
 }

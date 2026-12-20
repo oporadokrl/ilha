@@ -435,7 +435,10 @@ void Voice::transcribe(const QByteArray &pcm) {
             fail(tr("Didn't catch that"));
             return;
         }
-        deliver(said);
+        if (m_review)
+            setState("typing", said);
+        else
+            deliver(said);
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart || m_transcriber != process)

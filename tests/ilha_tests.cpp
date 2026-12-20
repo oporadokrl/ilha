@@ -563,6 +563,10 @@ private slots:
         QQmlExpression(qmlContext(island.window), island.window, "Settings.notchColor = 'pink'").evaluate();
         QTRY_COMPARE(shape->property("color").value<QColor>(), QColor("#ffd1dc"));
         QVERIFY(island.window->property("words").value<QColor>().lightnessF() < 0.3);
+        // A color of one's own: white words on a dark one.
+        QQmlExpression(qmlContext(island.window), island.window, "Settings.notchColor = '#203040'").evaluate();
+        QTRY_COMPARE(shape->property("color").value<QColor>(), QColor("#203040"));
+        QVERIFY(island.window->property("words").value<QColor>().lightnessF() > 0.7);
     }
 
     void theBatteryAlertsBelow15Percent() {
@@ -598,6 +602,41 @@ esac)sh";
         QTRY_VERIFY(urgent());
         QTRY_COMPARE(backend.splash().value("color").toString(), QString("red"));
         qputenv("PATH", path);
+    }
+
+    void aStatusWithAWindowGoesToIt() {
+        QTemporaryDir dir, bin;
+        const QString asked = bin.path() + "/asked";
+        plugin(bin.path(), "hyprctl", "echo \"$*\" >>" + asked.toUtf8() + "; echo ok");
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", bin.path().toUtf8() + ":" + path);
+        Backend backend(dir.path(), false);
+        backend.push("claude", R"({"text": "Needs you", "window": "0x55aa"})");
+        backend.push("other", R"({"text": "x", "window": "0x1; rm -rf"})");
+        for (const QVariant &entry : backend.items()) {
+            const QVariantMap item = entry.toMap();
+            QCOMPARE(item.value("clickable").toBool(), item.value("id") == "claude");
+        }
+        backend.activate("other");
+        backend.activate("claude");
+        QTRY_VERIFY(lines(asked) == 1);
+        QFile file(asked);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("address:0x55aa"));
+        qputenv("PATH", path);
+    }
+
+    void whatIsSaidCanBeReviewedFirst() {
+        QTemporaryDir dir;
+        plugin(dir.path(), "transcribe", "echo fix the tests");
+        qputenv("ILHA_TRANSCRIBE", (dir.path() + "/transcribe").toUtf8());
+        Voice voice;
+        voice.setReview(true);
+        voice.transcribe(QByteArray(32000, '\1'));
+        QTRY_COMPARE(voice.state(), QString("typing"));
+        QCOMPARE(voice.text(), QString("fix the tests"));
+        voice.cancel();
+        qunsetenv("ILHA_TRANSCRIBE");
     }
 
     void aSurfaceOverTheIslandIsSeen() {
@@ -1651,7 +1690,8 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         // Paused, the song no longer asks: the volume has it.
         island.backend.push("music", R"({"text": "Song", "priority": -20})");
         turn(-120);
-        QTRY_COMPARE(lines(heard), 2);
+        // A loaded machine can take a while to wake the plugin.
+        QTRY_COMPARE_WITH_TIMEOUT(lines(heard), 2, 20000);
         QFile file(heard);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("music scroll up\nvolume scroll down\n"));

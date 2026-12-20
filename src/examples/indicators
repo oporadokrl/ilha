@@ -37,22 +37,31 @@ while read -r line; do
   fi
 done <&3 &
 
+# Asking Omarchy about passwordless sudo and login, and the reminders, costs
+# the most: only when their folders change, and every half minute.
+sudo="" login="" reminders=0 ticks=0 changed=1
 last=""
 while true; do
+  if ((changed || ticks % 6 == 0)); then
+    sudo="" login=""
+    omarchy-sudo-passwordless --active >/dev/null 2>&1 && sudo=1
+    omarchy-setup-security-passwordless-login --active >/dev/null 2>&1 && login=1
+    reminders=$(omarchy-reminder show --json 2>/dev/null | jq -r '.count // 0')
+  fi
+  ticks=$((ticks + 1))
   glyphs=() names=() urgent=false
   if recording; then
     glyphs+=($'\U000F0EC2'); names+=("$(t Recording Gravando)"); urgent=true
   fi
-  if omarchy-sudo-passwordless --active >/dev/null 2>&1; then
+  if [[ -n $sudo ]]; then
     glyphs+=($'\U000F07F5'); names+=("$(t "Passwordless sudo" "sudo sem senha")"); urgent=true
   fi
-  if omarchy-setup-security-passwordless-login --active >/dev/null 2>&1; then
+  if [[ -n $login ]]; then
     glyphs+=($''); names+=("$(t "Passwordless login" "Login sem senha")"); urgent=true
   fi
   if night_light; then
     glyphs+=($'\U000F050E'); names+=("$(t "Night light" "Luz noturna")")
   fi
-  reminders=$(omarchy-reminder show --json 2>/dev/null | jq -r '.count // 0')
   if [[ $reminders =~ ^[0-9]+$ ]] && ((reminders > 0)); then
     glyphs+=($'\U000F088C'); names+=("$(t "Reminders: $reminders" "Lembretes: $reminders")")
   fi
@@ -70,5 +79,6 @@ while true; do
     last=$line
     echo "$line"
   fi
-  inotifywait -qq -t "$every" -e create,delete,close_write,moved_to,moved_from "$indicators_dir" "$reminders_dir" 2>/dev/null
+  changed=0
+  inotifywait -qq -t "$every" -e create,delete,close_write,moved_to,moved_from "$indicators_dir" "$reminders_dir" 2>/dev/null && changed=1
 done

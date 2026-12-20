@@ -118,6 +118,8 @@ private:
     void readOutput(const QString &id);
     void seed();
     QVariantMap describe(const Plugin &plugin) const;
+    static QString windowOf(const Plugin &plugin);
+    void focusWindow(const QString &address);
     bool visible(const Plugin &plugin) const;
 
     QString m_directory;

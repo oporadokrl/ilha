@@ -49,6 +49,8 @@ public:
     QVariantList agents() const { return m_agents; }
     // Where what is said goes: "" for the favorite, or an agent's id.
     void setAgent(const QString &agent) { m_agent = agent; }
+    // What is said goes to the field first, to be fixed and sent.
+    void setReview(bool on) { m_review = on; }
     Q_INVOKABLE void findAgents();
     // The program and its arguments that open the agent with the prompt.
     static QStringList promptCommand(const QString &agent, const QString &said);
@@ -115,6 +117,7 @@ private:
     double m_quiet = -1; // how loud the quiet is, learnt as it listens
     bool m_speaking = false;
     QString m_agent;
+    bool m_review = false;
     QVariantList m_agents;
     int m_finding = 0; // agents still being asked about
     QPointer<QProcess> m_echo; // the echo canceller, while music plays

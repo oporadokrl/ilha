@@ -250,7 +250,11 @@ int main(int argc, char *argv[]) {
     Store store(backend.pluginDirectory());
     Voice voice;
     voice.setAgent(settings.voiceAgent());
-    QObject::connect(&settings, &Settings::changed, &voice, [&] { voice.setAgent(settings.voiceAgent()); });
+    voice.setReview(settings.voiceReview());
+    QObject::connect(&settings, &Settings::changed, &voice, [&] {
+        voice.setAgent(settings.voiceAgent());
+        voice.setReview(settings.voiceReview());
+    });
     Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store, &voice});
     engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.loadFromModule("Ilha", "Main");

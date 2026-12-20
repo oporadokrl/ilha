@@ -29,6 +29,7 @@ void Settings::load() {
     m_compactBattery = object.value("compactBattery").toBool(false);
     m_glass = object.value("glass").toBool(false);
     m_notch = object.value("notch").toBool(false);
+    m_voiceReview = object.value("voiceReview").toBool(false);
     m_notchColor = object.value("notchColor").toString();
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
@@ -53,6 +54,7 @@ bool Settings::save() const {
     object["compactBattery"] = m_compactBattery;
     object["glass"] = m_glass;
     object["notch"] = m_notch;
+    object["voiceReview"] = m_voiceReview;
     object["notchColor"] = m_notchColor;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
@@ -84,6 +86,15 @@ void Settings::setNotchColor(const QString &color) {
     if (color == m_notchColor)
         return;
     m_notchColor = color;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setVoiceReview(bool on) {
+    if (on == m_voiceReview)
+        return;
+    m_voiceReview = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

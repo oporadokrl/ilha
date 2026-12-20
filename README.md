@@ -94,13 +94,14 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 
 - *Battery in the small island* puts the battery's icon on the other side of the time.
 - *Glass* makes the island frosted glass: see-through, over a blur of what is behind it, with light rims. On Hyprland the island asks for that blur itself while glass is on (`hyprctl eval`, with Omarchy's own frosted glass and a layer rule for the island alone), writes nothing to your config, and reloads Hyprland's config to undo it when glass is turned off or the island quits.
-- *Notch* joins the island to the edge of the screen and paints it black, as a Mac's notch: square against the edge, rounded away from it. It wins over glass, and the accent border doesn't show. *Notch color*, under it, swaps the black for a pastel (pink, peach, yellow, green, blue or lilac), with dark words and the theme's colors darkened to be read on it.
+- *Notch* joins the island to the edge of the screen and paints it black, as a Mac's notch: square against the edge, rounded away from it. It wins over glass, and the accent border doesn't show. *Notch color*, under it, swaps the black for a pastel (pink, peach, yellow, green, blue or lilac) or any color written as #rrggbb, a light one with dark words and the theme's colors darkened to be read on it.
 - *Accent border* draws the island's border, open or closed, in the theme's accent color; an alarm still turns it red.
 - *Hidden* keeps the island out of sight, above the top of the screen, until something changes: the charger going in or out, a switch such as Bluetooth turned on or off, the volume, a notification, or a plugin that asks to be seen or is urgent. Bring the pointer to the top edge, where the island sits, and it comes down; it goes back up a moment after the pointer leaves. *Edge pressure*, beside it, sets how long the pointer has to press on that edge first: none, light (0.2 s), medium (0.5 s), or firm (1 s), so a pointer passing by the top of the screen doesn't bring it; or never, so it comes down only for a change of status or a notification. With never, only the plugins that can show a change of status run (those whose file says `splash`: the battery, Bluetooth, Wi-Fi, the volume, the microphone, the brightness, the timer); the others stop, and their alerts with them. The key binding (`ilha notify toggle`) opens it with a single button, *Show the island again*, which turns Hidden off and puts the edge pressure back as it was.
 - *Position* puts the island at the top of the screen, over the bar, or at its foot, where it grows up from the bottom edge; hidden, it waits below that edge, and the pointer there brings it up.
 - *Icons only* shows a change of status (the charger, a switch, the volume) as an icon alone: the island grows into a rounded square with the icon big in it, and when the change has a meter, such as the battery's charge or the volume, the meter is a ring around the icon.
 - *Animation time* sets how long the island takes to grow, shrink and fade: off, fast (half the time), normal, slow (one and a half times), or slower (twice); the spring keeps its bounce at every speed.
 - *Alert time* sets how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile.
+- *Review before sending* puts what you say in the field to write in, to fix it and send it with Enter (F9 again starts over).
 - *Voice agent* picks where what you speak or write to the agent goes: the favorite, or always one of the agents installed.
 
 **The plugin store**, at the foot of the settings (or <kbd>P</kbd>), lists the plugins installed, to remove, and the ones you don't have yet, to install. Removing moves a plugin to the trash. The plugins Ilha comes with install from Ilha itself, offline; others are listed in [`store/index.json`](store/index.json) here, and are downloaded and installed only when their size and SHA-256 match it. To add one, put it in `store/plugins/`, list it in the index, and run `bin/store-index`.
@@ -161,7 +162,7 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
 
 ## When the agent finishes, or needs you
 
-`hooks/claude-code` shows Claude Code in the island: a green splash when it finishes, and an orange one that stays while it waits for a permission or an answer, with the folder it works in. Copy it to `~/.config/ilha/hooks/` and add it to `~/.claude/settings.json`, beside any hooks already there:
+`hooks/claude-code` shows Claude Code in the island, and a click there goes to the session's window: a green splash when it finishes, and an orange one that stays while it waits for a permission or an answer, with the folder it works in. Copy it to `~/.config/ilha/hooks/` and add it to `~/.claude/settings.json`, beside any hooks already there:
 
 ```json
 {"hooks": {

@@ -50,7 +50,7 @@ ApplicationWindow {
     // under it in place of the ones ahead; "" for none.
     property string monthDay: ""
     // Writing in a panel's field: the keys are its, not the island's.
-    readonly property bool typing: prompting || (activeFocusItem !== null && activeFocusItem.objectName === "inputField")
+    readonly property bool typing: prompting || (activeFocusItem !== null && ["inputField", "notchHex"].includes(activeFocusItem.objectName))
     // Writing a prompt to the agent in the island (`ilha voice type`).
     readonly property bool prompting: Voice.state === "typing"
     readonly property var panelItem: panelId === "" || banner !== null
@@ -160,7 +160,11 @@ ApplicationWindow {
     // and the theme's colors darkened to be read on them.
     readonly property var pastels: ({ pink: "#ffd1dc", peach: "#ffdab9", yellow: "#fff1b8",
         green: "#cdeac0", blue: "#c5dcf7", lilac: "#e0d1f5" })
-    readonly property bool pastel: notch && pastels.hasOwnProperty(Settings.notchColor)
+    // A pastel's name, or a color written as #rrggbb.
+    readonly property color notchFill: pastels.hasOwnProperty(Settings.notchColor) ? pastels[Settings.notchColor]
+        : /^#[0-9a-fA-F]{6}$/.test(Settings.notchColor) ? Settings.notchColor : "#000000"
+    // Light enough to want dark words.
+    readonly property bool pastel: notch && 0.2126 * notchFill.r + 0.7152 * notchFill.g + 0.0722 * notchFill.b > 0.5
     function shade(color) { return pastel ? Qt.darker(color, 1.9) : color }
     readonly property color accent: shade(Theme.accent)
     readonly property color accentForeground: pastel ? "#ffffff" : Theme.accentForeground
@@ -179,7 +183,7 @@ ApplicationWindow {
     // twice as slow, 0 none at all.
     readonly property real motion: Settings.animationTime / 100
     readonly property color frost: "#ffffff"
-    readonly property color paint: notch ? (pastel ? pastels[Settings.notchColor] : "#000000") : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
+    readonly property color paint: notch ? notchFill : glass ? Qt.alpha(Theme.shell.surface, Theme.light ? 0.5 : 0.42) : Theme.shell.surface
     readonly property color edge: notch ? Qt.alpha(wash, 0.14) : glass ? Qt.alpha(frost, Theme.light ? 0.8 : 0.24) : Theme.shell.border
     readonly property color controlFill: notch ? Qt.alpha(wash, 0.08) : glass ? Qt.alpha(frost, Theme.light ? 0.35 : 0.07) : Theme.shell.controlFill
     readonly property color controlBorder: notch ? Qt.alpha(wash, 0.12) : glass ? Qt.alpha(frost, Theme.light ? 0.6 : 0.13) : Theme.shell.controlBorder
@@ -221,7 +225,7 @@ ApplicationWindow {
             panelId = item.id
             pinned = true
         } else {
-            if (item.close)
+            if (item.close || item.window)
                 collapse()
             Backend.activate(item.id)
         }
@@ -699,7 +703,15 @@ ApplicationWindow {
             TapHandler {
                 id: press
                 enabled: !win.expanded && !win.voicing
-                onTapped: win.expand()
+                // A splash that stands for a window goes there.
+                onTapped: {
+                    if (win.splashing && win.splash.window) {
+                        Backend.activate(win.splash.id)
+                        Backend.endSplash()
+                    } else {
+                        win.expand()
+                    }
+                }
             }
             // Listening, a click sends it now; otherwise it puts it away.
             TapHandler {
@@ -1173,7 +1185,8 @@ ApplicationWindow {
                             }
                             // Gone, it lets go of the keys, or it would eat the next.
                             onVisibleChanged: {
-                                if (visible) { clear(); forceActiveFocus() }
+                                // What was said, to be reviewed; else empty.
+                                if (visible) { text = Voice.text; cursorPosition = length; forceActiveFocus() }
                                 else focus = false
                             }
                             Keys.onReturnPressed: Voice.send(text)
@@ -1992,16 +2005,32 @@ ApplicationWindow {
                                     Material.roundedScale: Theme.radius
                                     implicitWidth: 110
                                     font.pixelSize: 12
-                                    readonly property var ids: ["", "pink", "peach", "yellow", "green", "blue", "lilac"]
-                                    model: [qsTr("Black"), qsTr("Pink"), qsTr("Peach"), qsTr("Yellow"), qsTr("Green"), qsTr("Blue"), qsTr("Lilac")]
-                                    currentIndex: Math.max(0, ids.indexOf(Settings.notchColor))
-                                    onActivated: index => Settings.notchColor = ids[index]
+                                    readonly property var ids: ["", "pink", "peach", "yellow", "green", "blue", "lilac", "custom"]
+                                    model: [qsTr("Black"), qsTr("Pink"), qsTr("Peach"), qsTr("Yellow"), qsTr("Green"), qsTr("Blue"), qsTr("Lilac"), qsTr("Custom")]
+                                    currentIndex: Settings.notchColor.startsWith("#") ? ids.length - 1 : Math.max(0, ids.indexOf(Settings.notchColor))
+                                    // Custom starts from the color shown, black from a slate.
+                                    onActivated: index => Settings.notchColor = ids[index] !== "custom" ? ids[index]
+                                        : Settings.notchColor === "" ? "#334155" : String(win.notchFill)
                                     onPressedChanged: if (pressed) win.pinned = true
                                     Connections {
                                         target: notchColor.popup
                                         function onOpened() { notchColor.popup.forceActiveFocus() }
                                     }
                                 }
+                            }
+
+                            TextField {
+                                objectName: "notchHex"
+                                visible: Settings.notch && Settings.notchColor.startsWith("#")
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                Layout.rightMargin: 8
+                                font.pixelSize: 13
+                                maximumLength: 7
+                                placeholderText: qsTr("Color as #rrggbb")
+                                text: Settings.notchColor
+                                onPressed: win.pinned = true
+                                onTextEdited: if (/^#[0-9a-fA-F]{6}$/.test(text)) Settings.notchColor = text.toLowerCase()
                             }
 
                             RowLayout {
@@ -2438,6 +2467,38 @@ ApplicationWindow {
                             visible: win.openGroup === "agent"
                             spacing: parent.spacing
                             // Where what is said to the island (F9) goes.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Review before sending")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("What you say after F9 goes to the field first, to fix and send with Enter.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                Switch {
+                                    objectName: "voiceReviewSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.voiceReview
+                                    onToggled: { win.pinned = true; Settings.voiceReview = checked }
+                                }
+                            }
+
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.leftMargin: 8
