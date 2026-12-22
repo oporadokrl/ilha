@@ -117,6 +117,30 @@ answer_permission() {
   rm -f "$reply"
 }
 
+# A plan to approve (ExitPlanMode), answered in the island: approved, or kept
+# in the making with what to change. Like a question, answering it here skips
+# the terminal's dialog; the link under the options gives it back.
+answer_plan() {
+  local reply payload
+  payload=$(jq -c --arg detail "$where" --arg question "$(t 'Approve this plan?' 'Aprovar este plano?')" \
+    --arg approve "$(t Approve Aprovar)" --arg keep "$(t 'Keep planning' 'Continuar planejando')" '
+    {header: "Plan", detail: $detail, question: $question, body: (.tool_input.plan // ""), other: true,
+     options: [{label: $approve}, {label: $keep}]}' <<<"$input") || return 1
+  reply=$(exec ilha ask "$id" "$payload") || return 1
+  case $reply in
+  "$(t Approve Aprovar)")
+    jq -nc --argjson input "$(jq -c .tool_input <<<"$input")" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: $input}}' >&3 ;;
+  "$(t 'Keep planning' 'Continuar planejando')")
+    jq -nc --arg why "$(t "The user didn't approve the plan yet: keep planning, and ask what they want changed." \
+      'O usuário ainda não aprovou o plano: continue planejando e pergunte o que ele quer mudar.')" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $why}}' >&3 ;;
+  *)
+    jq -nc --arg why "$(t "The user wants the plan changed: " "O usuário quer mudar o plano: ")$reply" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $why}}' >&3 ;;
+  esac
+}
+
 case $event in
 PermissionRequest)
   # Questions and plans have their own ways, below.
@@ -134,6 +158,8 @@ Notification | PreToolUse)
   show "$(t 'Claude needs you' 'Claude precisa de você')" $'\U000F009E' "#ff9f0a" \
     '{"splash": 8, "urgent": true, "timeout": 900}'
   if [[ $event == PreToolUse && $tool == AskUserQuestion ]] && answer_questions; then
+    clear_waiting
+  elif [[ $event == PreToolUse && $tool == ExitPlanMode ]] && answer_plan; then
     clear_waiting
   fi
   ;;

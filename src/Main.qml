@@ -1337,7 +1337,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         visible: text !== ""
                         wrapMode: Text.WrapAnywhere
-                        maximumLineCount: 6
+                        maximumLineCount: 8
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         font.family: "monospace"

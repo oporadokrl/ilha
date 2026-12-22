@@ -178,7 +178,7 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
 }}
 ```
 
-The same hook answers Claude Code's questions (its `AskUserQuestion`) through the island: it sends them with `ilha ask`, waits for your click, and gives Claude the answer, so the terminal never asks. A question that allows several answers has its options ticked and a Confirm button; every question has a field for an answer of your own. One with nothing to choose from stays in the terminal; the 600 seconds above is how long the hook may wait.
+The same hook answers Claude Code's questions (its `AskUserQuestion`) through the island: it sends them with `ilha ask`, waits for your click, and gives Claude the answer, so the terminal never asks. A plan to approve (when Claude leaves plan mode) comes up with its text and Approve or Keep planning; what you write in the field goes back to Claude as what to change. Like a question, answering it there skips the terminal's dialog, and *Answer in the terminal* gives it back. A question that allows several answers has its options ticked and a Confirm button; every question has a field for an answer of your own. One with nothing to choose from stays in the terminal; the 600 seconds above is how long the hook may wait.
 
 Other agents can do the same from their own hooks with `ilha push`.
 

@@ -126,7 +126,7 @@ void Backend::ask(QLocalSocket *client, const QString &id, const QByteArray &jso
                                {"question", given.value("question").toString().simplified().left(300)},
                                {"detail", given.value("detail").toString().simplified().left(40)},
                                // What is being asked about (a command, a file), as it is: lines kept.
-                               {"body", given.value("body").toString().remove('\r').replace('\t', "  ").left(600).trimmed()},
+                               {"body", given.value("body").toString().remove('\r').replace('\t', "  ").left(1200).trimmed()},
                                {"multi", given.value("multi").toBool()},
                                {"other", given.value("other").toBool()},
                                {"options", options}};

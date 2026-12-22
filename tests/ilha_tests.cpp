@@ -879,6 +879,60 @@ esac)sh";
         qputenv("XDG_RUNTIME_DIR", runtimeBefore);
     }
 
+    // A plan to approve: approved, kept in the making, or sent back with words.
+    void aPlanIsApprovedInTheIsland() {
+        QProcess probe;
+        probe.start("jq", {"--version"});
+        if (!probe.waitForFinished(3000) || probe.exitCode() != 0)
+            QSKIP("jq isn't installed");
+        const QString binary = QCoreApplication::applicationDirPath() + "/ilha";
+        if (!QFileInfo(binary).isExecutable())
+            QSKIP("ilha isn't built beside the tests");
+        QTemporaryDir runtime;
+        QTemporaryDir bin;
+        QVERIFY(QFile::setPermissions(runtime.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QVERIFY(QFile::link(binary, bin.path() + "/ilha"));
+        plugin(bin.path(), "hyprctl", "echo '[]'");
+        const QByteArray runtimeBefore = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        Island island;
+        QVERIFY(island.open());
+        QVERIFY(island.backend.listen(Backend::defaultSocketPath()));
+        auto run = [&](const std::function<void()> &answer, QJsonObject &out) {
+            QProcess hook;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert("PATH", bin.path() + ":" + env.value("PATH"));
+            env.insert("XDG_RUNTIME_DIR", runtime.path());
+            env.insert("HOME", runtime.path());
+            hook.setProcessEnvironment(env);
+            hook.setProgram(QString(ILHA_SOURCE_DIR) + "/hooks/claude-code");
+            hook.start();
+            hook.write(QByteArray(R"json({"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "session_id": "pl", "cwd": "/x/proj", "tool_input": {"plan": "1. Do it\n2. Test it"}})json"));
+            hook.closeWriteChannel();
+            QTRY_VERIFY_WITH_TIMEOUT(island.window->property("questioning").toBool(), 15000);
+            QTRY_VERIFY(settled(island.window));
+            const QVariantMap asked = island.backend.asking();
+            QCOMPARE(asked.value("header").toString(), QString("Plan"));
+            QVERIFY(asked.value("body").toString().contains("Test it"));
+            answer();
+            QTRY_COMPARE_WITH_TIMEOUT(hook.state(), QProcess::NotRunning, 15000);
+            out = QJsonDocument::fromJson(hook.readAllStandardOutput()).object().value("hookSpecificOutput").toObject();
+        };
+        QJsonObject out;
+        run([&] { island.backend.answer(0); }, out);
+        QCOMPARE(out.value("permissionDecision").toString(), QString("allow"));
+        run([&] { island.backend.answer(1); }, out);
+        QCOMPARE(out.value("permissionDecision").toString(), QString("deny"));
+        QJsonObject changes;
+        run([&] { island.backend.reply("also add tests"); }, changes);
+        QCOMPARE(changes.value("permissionDecision").toString(), QString("deny"));
+        QVERIFY(changes.value("permissionDecisionReason").toString().contains("also add tests"));
+        // Given back to the terminal: nothing is said, and its own dialog asks.
+        run([&] { island.backend.answer(-1); }, out);
+        QVERIFY(out.isEmpty());
+        qputenv("XDG_RUNTIME_DIR", runtimeBefore);
+    }
+
     // Several of the options ticked and sent together, or words of one's own.
     void severalAnswersAndOneOfOnesOwnAreSent() {
         Island island;
