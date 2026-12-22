@@ -638,12 +638,32 @@ ApplicationWindow {
             readonly property bool alarmed: win.featured.urgent || (win.featured.error || "") !== ""
                 || (win.banner !== null && win.banner.critical)
             color: win.paint
-            border.width: win.notch ? (alarmed ? 1 : 0) : win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
+            border.width: win.notch ? 0 : win.glass ? 1 : win.expanded || win.splashing ? Math.max(1, Theme.shell.borderWidth) : 1
             // In the accent color if the settings ask, always but for an alarm.
             border.color: alarmed && !win.voicing ? win.hues.red : Settings.accentBorder || win.voicing ? win.accent
                 : win.expanded || win.splashing ? win.edge : win.hoverBorder
             Behavior on border.color { ColorAnimation { duration: 200 * win.motion } }
             Behavior on color { ColorAnimation { duration: 200 * win.motion } }
+
+            // An alarm joined to the edge: a line along the sides and the round
+            // corners only. The island's own border would run along the
+            // screen's edge too, and take a pixel of room from what is inside.
+            Rectangle {
+                objectName: "alarmEdge"
+                z: 10
+                anchors.fill: parent
+                radius: island.radius
+                topLeftRadius: island.topLeftRadius
+                topRightRadius: island.topRightRadius
+                bottomLeftRadius: island.bottomLeftRadius
+                bottomRightRadius: island.bottomRightRadius
+                anchors.topMargin: win.notch && !win.bottom ? -border.width : 0
+                anchors.bottomMargin: win.notch && win.bottom ? -border.width : 0
+                color: "transparent"
+                border.width: 1
+                border.color: win.hues.red
+                visible: win.notch && island.alarmed && !win.voicing
+            }
 
             // Glass catches the light along its top, fading down.
             Rectangle {

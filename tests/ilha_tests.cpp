@@ -569,6 +569,26 @@ private slots:
         QVERIFY(island.window->property("words").value<QColor>().lightnessF() > 0.7);
     }
 
+    void anAlarmAtTheEdgeIsOnlyItsSides() {
+        Island island;
+        QVERIFY(island.open());
+        auto *shape = island.find("island");
+        auto *alarm = island.find("alarmEdge");
+        QVERIFY(shape && alarm);
+        island.backend.push("claude", R"({"text": "Claude needs you", "urgent": true})");
+        QTRY_COMPARE(island.backend.featured().value("id").toString(), QString("claude"));
+        // Away from the edge the island's own border is the alarm.
+        QVERIFY(!alarm->isVisible());
+        QCOMPARE(qvariant_cast<QObject *>(shape->property("border"))->property("width").toInt(), 1);
+        QQmlExpression(qmlContext(island.window), island.window, "Settings.notch = true").evaluate();
+        // At it, a line of its own that the edge clips, and no border to run
+        // along the edge and push the contents in.
+        QTRY_VERIFY(alarm->isVisible());
+        QCOMPARE(qvariant_cast<QObject *>(shape->property("border"))->property("width").toInt(), 0);
+        QCOMPARE(alarm->property("topLeftRadius").toReal(), 0.0);
+        QCOMPARE(qvariant_cast<QObject *>(alarm->property("anchors"))->property("topMargin").toReal(), -1.0);
+    }
+
     void theBatteryAlertsBelow15Percent() {
         QTemporaryDir dir, bin;
         const QString level = bin.path() + "/level";
