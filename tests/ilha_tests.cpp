@@ -779,6 +779,106 @@ esac)sh";
         ask(left);
     }
 
+    // A permission, as the hook puts it in the island: what is about to run
+    // shown, and Allow or Deny going back to Claude; or, answered in the
+    // terminal first (a new line of the session's record), gone.
+    void aPermissionIsAnsweredThroughTheHook() {
+        QProcess probe;
+        probe.start("jq", {"--version"});
+        if (!probe.waitForFinished(3000) || probe.exitCode() != 0)
+            QSKIP("jq isn't installed");
+        const QString binary = QCoreApplication::applicationDirPath() + "/ilha";
+        if (!QFileInfo(binary).isExecutable())
+            QSKIP("ilha isn't built beside the tests");
+        QTemporaryDir runtime;
+        QTemporaryDir bin;
+        QVERIFY(QFile::setPermissions(runtime.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QVERIFY(QFile::link(binary, bin.path() + "/ilha"));
+        plugin(bin.path(), "hyprctl", "echo '[]'");
+        const QByteArray runtimeBefore = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        Island island;
+        QVERIFY(island.open());
+        QVERIFY(island.backend.listen(Backend::defaultSocketPath()));
+        const QString transcript = runtime.path() + "/session.jsonl";
+        auto start = [&](QProcess &hook, const QByteArray &input) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert("PATH", bin.path() + ":" + env.value("PATH"));
+            env.insert("XDG_RUNTIME_DIR", runtime.path());
+            env.insert("HOME", runtime.path());
+            hook.setProcessEnvironment(env);
+            hook.setProgram(QString(ILHA_SOURCE_DIR) + "/hooks/claude-code");
+            hook.start();
+            QVERIFY(hook.waitForStarted());
+            hook.write(input);
+            hook.closeWriteChannel();
+            QTRY_VERIFY_WITH_TIMEOUT(island.window->property("questioning").toBool(), 15000);
+            QTRY_VERIFY(settled(island.window));
+        };
+        const QByteArray bash = QByteArray(R"json({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "session_id": "p1", "cwd": "/x/proj", "transcript_path": ")json")
+            + transcript.toUtf8()
+            + QByteArray(R"json(", "tool_input": {"command": "rm -rf build", "description": "Delete the build folder"}})json");
+        QVERIFY(QFile(transcript).open(QIODevice::WriteOnly));
+
+        // Allow.
+        {
+            QProcess hook;
+            start(hook, bash);
+            const QVariantMap asked = island.backend.asking();
+            QCOMPARE(asked.value("header").toString(), QString("Bash"));
+            QCOMPARE(asked.value("question").toString(), QString("Delete the build folder"));
+            QCOMPARE(asked.value("body").toString(), QString("rm -rf build"));
+            QCOMPARE(asked.value("options").toList().size(), 2);
+            auto *allow = island.find("askOption");
+            QVERIFY(allow);
+            QTest::mouseClick(island.window, Qt::LeftButton, {},
+                              allow->mapToScene(QPointF(allow->width() / 2, allow->height() / 2)).toPoint());
+            QVERIFY(hook.waitForFinished(15000));
+            const QJsonObject out = QJsonDocument::fromJson(hook.readAllStandardOutput()).object().value("hookSpecificOutput").toObject();
+            QCOMPARE(out.value("hookEventName").toString(), QString("PermissionRequest"));
+            QCOMPARE(out.value("decision").toObject().value("behavior").toString(), QString("allow"));
+        }
+        // Deny, with a reason for Claude.
+        {
+            QProcess hook;
+            start(hook, bash);
+            island.backend.answer(1);
+            QVERIFY(hook.waitForFinished(15000));
+            const QJsonObject decision = QJsonDocument::fromJson(hook.readAllStandardOutput()).object()
+                                             .value("hookSpecificOutput").toObject().value("decision").toObject();
+            QCOMPARE(decision.value("behavior").toString(), QString("deny"));
+            QVERIFY(!decision.value("message").toString().isEmpty());
+        }
+        // Answered in the terminal: the session's record grows, and the question goes.
+        {
+            QProcess hook;
+            start(hook, bash);
+            QFile record(transcript);
+            QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Append));
+            record.write("{\"type\": \"user\", \"message\": {}}\n");
+            record.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!island.window->property("questioning").toBool(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(hook.state(), QProcess::NotRunning, 15000);
+            QVERIFY(hook.readAllStandardOutput().trimmed().isEmpty());
+        }
+        // Questions and plans are not handled here.
+        {
+            QProcess hook;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert("PATH", bin.path() + ":" + env.value("PATH"));
+            env.insert("XDG_RUNTIME_DIR", runtime.path());
+            env.insert("HOME", runtime.path());
+            hook.setProcessEnvironment(env);
+            hook.setProgram(QString(ILHA_SOURCE_DIR) + "/hooks/claude-code");
+            hook.start();
+            hook.write(R"({"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "session_id": "p1", "tool_input": {}})");
+            hook.closeWriteChannel();
+            QVERIFY(hook.waitForFinished(5000));
+            QVERIFY(!island.window->property("questioning").toBool());
+        }
+        qputenv("XDG_RUNTIME_DIR", runtimeBefore);
+    }
+
     // Claude Code's hook, `ilha ask` and the island, together: the question
     // Claude asks comes back answered, for it to skip its own.
     void claudesQuestionIsAnsweredThroughTheHook() {

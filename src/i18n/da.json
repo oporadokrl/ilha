@@ -47,7 +47,7 @@
   "Color as #rrggbb": "Farve som #rrggbb",
   "Answer in the terminal": "Svar i terminalen",
   "Answer the agent's questions here": "Besvar agentens spørgsmål her",
-  "When Claude Code asks you to choose, the options come up in the island. The terminal waits for you to choose or to press the link to answer there.": "Når Claude Code beder dig vælge, vises mulighederne i øen. Terminalen venter, til du vælger eller trykker på linket for at svare dér.",
+  "When Claude Code asks you to choose, or for permission to run something, it comes up in the island. A question waits for you there (the link under the options gives it back to the terminal); a permission is asked in the terminal too, and whichever you answer first counts.": "Når Claude Code beder dig vælge eller om lov til at køre noget, vises det i øen. Et spørgsmål venter dér på dig (linket under mulighederne giver det tilbage til terminalen); en tilladelse spørges også i terminalen, og det første svar tæller.",
   "Notch": "Indhak",
   "Glass": "Glas",
   "How long an alert, such as a coding agent near its limit, stays beside the time before going back to its tile.": "Hvor længe en advarsel, fx en kodeagent tæt på sin grænse, bliver ved siden af klokkeslættet, før den går tilbage til sin flise.",

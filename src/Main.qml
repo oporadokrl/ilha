@@ -1304,6 +1304,22 @@ ApplicationWindow {
                         color: win.words
                         text: win.asking.question ?? ""
                     }
+                    // What it is about: a command, a file.
+                    Label {
+                        objectName: "askBody"
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: 6
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        color: win.words
+                        padding: 9
+                        background: Rectangle { radius: 8; color: Qt.alpha(win.words, 0.07) }
+                        text: win.asking.body ?? ""
+                    }
                     Repeater {
                         model: win.asking.options ?? []
                         delegate: Rectangle {
@@ -2653,7 +2669,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
                                         textFormat: Text.PlainText
-                                        text: qsTr("When Claude Code asks you to choose, the options come up in the island. The terminal waits for you to choose or to press the link to answer there.")
+                                        text: qsTr("When Claude Code asks you to choose, or for permission to run something, it comes up in the island. A question waits for you there (the link under the options gives it back to the terminal); a permission is asked in the terminal too, and whichever you answer first counts.")
                                         opacity: 0.6
                                         font.pixelSize: 12
                                     }

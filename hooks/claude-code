@@ -79,7 +79,52 @@ answer_questions() {
       updatedInput: ($input + {answers: $answers})}}' >&3
 }
 
+# A permission asked for, answered in the island: Claude's own prompt stays in
+# the terminal meanwhile, and whichever is answered first wins. The hook is not
+# stopped when the terminal is answered, so it watches the session's record: a
+# new line of the user's or Claude's there means it was, and the question goes.
+answer_permission() {
+  local transcript=$1 size reply payload ask
+  payload=$(jq -c --arg detail "$where" --arg fallback "$(t 'Allow this?' 'Permitir isto?')" \
+    --arg allow "$(t Allow Permitir)" --arg deny "$(t Deny Negar)" '
+    .tool_input as $in
+    | {header: .tool_name, detail: $detail,
+       question: ($in.description // $fallback),
+       body: ($in.command // $in.file_path // $in.path // $in.url // $in.pattern // ($in | tojson)),
+       options: [{label: $allow}, {label: $deny}]}' <<<"$input") || return 1
+  size=$(stat -c %s "$transcript" 2>/dev/null || echo 0)
+  reply=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/ilha-answer.XXXXXX") || return 1
+  ilha ask "$id" "$payload" >"$reply" &
+  ask=$!
+  trap 'kill "$ask" 2>/dev/null; rm -f "$reply"' EXIT TERM
+  while kill -0 "$ask" 2>/dev/null; do
+    sleep 0.4
+    if [[ -n $transcript ]] && tail -c +$((size + 1)) "$transcript" 2>/dev/null \
+      | jq -e 'select(.type == "user")' >/dev/null 2>&1; then
+      kill "$ask" 2>/dev/null
+      rm -f "$reply"
+      return 1
+    fi
+  done
+  wait "$ask" || { rm -f "$reply"; return 1; }
+  case $(<"$reply") in
+  "$(t Allow Permitir)")
+    printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}' >&3 ;;
+  "$(t Deny Negar)")
+    jq -nc --arg message "$(t 'Denied from the island' 'Negado pela ilha')" \
+      '{hookSpecificOutput: {hookEventName: "PermissionRequest", decision: {behavior: "deny", message: $message}}}' >&3 ;;
+  esac
+  rm -f "$reply"
+}
+
 case $event in
+PermissionRequest)
+  # Questions and plans have their own ways, below.
+  if [[ $tool != AskUserQuestion && $tool != ExitPlanMode ]]; then
+    transcript=$(jq -r '.transcript_path // empty' <<<"$input")
+    answer_permission "$transcript" && clear_waiting
+  fi
+  ;;
 Stop)
   rm -f "$waiting"
   show "$(t 'Claude finished' 'Claude terminou')" $'\U000F05E0' "#30d158" '{"splash": 6, "timeout": 20}'

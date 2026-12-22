@@ -101,7 +101,7 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 - *Icons only* shows a change of status (the charger, a switch, the volume) as an icon alone: the island grows into a rounded square with the icon big in it, and when the change has a meter, such as the battery's charge or the volume, the meter is a ring around the icon.
 - *Animation time* sets how long the island takes to grow, shrink and fade: off, fast (half the time), normal, slow (one and a half times), or slower (twice); the spring keeps its bounce at every speed.
 - *Alert time* sets how long an alert, such as a coding agent near its limit, stays beside the time before it goes back to its tile.
-- *Answer the agent's questions here* (on by default) brings Claude Code's questions up in the island, with a button for each option, instead of in its terminal; *Answer in the terminal* there gives the question back. The terminal waits meanwhile.
+- *Answer the agent's questions here* (on by default) brings Claude Code's questions up in the island, with a button for each option, instead of in its terminal; *Answer in the terminal* there gives the question back, and the terminal waits meanwhile. A permission (to run a command, to edit a file) comes up too, with what it is about, as Allow or Deny; its prompt stays in the terminal as well, and whichever you answer first counts.
 - *Review before sending* puts what you say in the field to write in, to fix it and send it with Enter (F9 again starts over).
 - *Voice agent* picks where what you speak or write to the agent goes: the favorite, or always one of the agents installed.
 
@@ -171,6 +171,7 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
   "Stop": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
   "Notification": [{"matcher": "permission_prompt|elicitation_dialog", "hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
   "PreToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code", "timeout": 600}]}],
+  "PermissionRequest": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code", "timeout": 600}]}],
   "PostToolUse": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
   "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}],
   "SessionEnd": [{"hooks": [{"type": "command", "command": "~/.config/ilha/hooks/claude-code"}]}]
