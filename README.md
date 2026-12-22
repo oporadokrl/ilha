@@ -261,7 +261,7 @@ Clicks reach the plugin on its stdin:
 
 A bash plugin that reads clicks in a background loop has to pass stdin along by name (`exec 3<&0` … `done <&3 &`), because bash gives a background job `/dev/null` otherwise.
 
-The folder is watched, so a plugin you add, edit, or delete is started, restarted, or stopped at once. A plugin that fails is shown with the last line it wrote to stderr. Each plugin runs in its own process group, which is stopped with the island.
+The folder is watched, so a plugin you add, edit, or delete is started, restarted, or stopped at once. A plugin that fails is shown with the last line it wrote to stderr. One that stops making sense is stopped, and says so: past 60 lines a second only the latest counts, past 2000 lines a second (or past 1 MiB of stderr a second) it is stopped. Each plugin runs in its own process group, which is stopped with the island.
 
 Plugins should wait for events rather than poll, for example with `pactl subscribe`, `upower --monitor`, `playerctl --follow`, `dbus-monitor`, or `inotifywait` on the file a state lives in. Only two examples check on a schedule, because they have nothing to wait on: `weather`, and parts of `indicators`. `timer` and `screen-record` tick once a second, and only while something runs, to count it. From the store, `system` and `temperature` read the kernel's own files every 5 seconds, starting nothing to do so.
 

@@ -25,6 +25,8 @@ constexpr int defaultFlashMs = 3000;
 
 // The longest stderr kept from a plugin, for the line that says why it stopped.
 constexpr int errorBytes = 4096;
+// What a plugin may write to its error output in a second.
+constexpr qint64 maxErrorBytesPerSecond = 1 << 20;
 
 QString lastLine(const QByteArray &text) {
     const QList<QByteArray> lines = text.trimmed().split('\n');
@@ -310,7 +312,23 @@ void Backend::start(Plugin &plugin) {
         auto it = m_plugins.find(id);
         if (it == m_plugins.end() || it->process != process)
             return;
-        it->errors += process->readAllStandardError();
+        const QByteArray chunk = process->readAllStandardError();
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now - it->errorWindow >= 1000) {
+            it->errorWindow = now;
+            it->errorTaken = 0;
+        }
+        it->errorTaken += chunk.size();
+        // Only the tail is kept, but a plugin writing more than any log is, is
+        // stopped rather than read at the speed it writes for as long as it runs.
+        if (it->errorTaken > maxErrorBytesPerSecond) {
+            stop(*it);
+            it->error = "exited";
+            it->errors = "It wrote more than " + QByteArray::number(maxErrorBytesPerSecond >> 20) + " MiB of errors in a second, and was stopped.";
+            emit itemsChanged();
+            return;
+        }
+        it->errors += chunk;
         if (it->errors.size() > errorBytes)
             it->errors = it->errors.right(errorBytes);
     });

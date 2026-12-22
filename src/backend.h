@@ -130,6 +130,9 @@ private:
         int taken = 0;
         QByteArray held;
         int lines = 0; // all of them, taken or not
+        // What it wrote to its error output in the current second.
+        qint64 errorWindow = 0;
+        qint64 errorTaken = 0;
     };
 
     struct Ask {

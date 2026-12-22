@@ -683,6 +683,13 @@ esac)sh";
             return QString();
         };
         QTRY_COMPARE_WITH_TIMEOUT(errorOf("runaway"), QString("exited"), 10000);
+        // The same for one that never stops complaining, and one that says a
+        // little (its tail is kept) isn't touched.
+        plugin(dir.path(), "grumbler", R"(yes 'something is wrong again and again' >&2)");
+        QTRY_COMPARE_WITH_TIMEOUT(errorOf("grumbler"), QString("exited"), 10000);
+        plugin(dir.path(), "quiet", R"(echo 'a short note' >&2; echo '{"text": "fine"}'; sleep 100000)");
+        QTRY_COMPARE_WITH_TIMEOUT(textOf(backend, "quiet"), QString("fine"), 10000);
+        QCOMPARE(errorOf("quiet"), QString());
     }
 
     void aSocketThatNeverEndsALineIsDropped() {
