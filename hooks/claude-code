@@ -5,15 +5,17 @@
 # Reads the hook's JSON on stdin. Silent and always successful, so it never
 # gets in the agent's way, island running or not.
 exec 3>&1 >/dev/null 2>&1
-ilha=$(command -v ilha || echo "$HOME/.local/bin/ilha")
+# Run for every tool Claude uses, and waited for: one jq, and no other process
+# where the event has nothing to show.
+PATH=$PATH:$HOME/.local/bin
 input=$(cat)
-field() { jq -r "$1 // empty" <<<"$input"; }
-
-event=$(field .hook_event_name)
-session=$(field .session_id | tr -cd 'a-zA-Z0-9' | head -c 12)
-id=claude-${session:-session}
+IFS=$'\x1f' read -r event session cwd tool < <(
+  jq -r '[.hook_event_name, .session_id, .cwd, .tool_name] | map(. // "") | join("\u001f")' <<<"$input")
+session=${session//[^a-zA-Z0-9]/}
+id=claude-${session:0:12}
+[[ $id == claude- ]] && id=claude-session
 waiting=${XDG_RUNTIME_DIR:-/tmp}/ilha-$id
-where=$(basename "$(field .cwd)" 2>/dev/null)
+where=${cwd##*/}
 
 # The session's window, for a click on the island to go to: the terminal it
 # runs under, when that is one window's alone. Where one process has several
@@ -37,12 +39,13 @@ window() {
   done
 }
 
-[[ $(cat "$HOME/.config/omarchy/language") == pt* ]] && pt=1
+read -r language <"$HOME/.config/omarchy/language"
+[[ $language == pt* ]] && pt=1
 t() { if [[ -n ${pt:-} ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 # show TEXT ICON COLOR EXTRA(json)
 show() {
-  "$ilha" push "$id" "$(jq -nc --arg text "$1" --arg icon "$2" --arg color "$3" \
+  ilha push "$id" "$(jq -nc --arg text "$1" --arg icon "$2" --arg color "$3" \
     --arg detail "$where" --arg window "$(window)" --argjson extra "$4" \
     '{text: $text, icon: $icon, color: $color, detail: $detail} + $extra
      + (if $window == "" then {} else {window: $window} end)')"
@@ -50,7 +53,7 @@ show() {
 clear_waiting() {
   [[ -e $waiting ]] || return 0
   rm -f "$waiting"
-  "$ilha" push "$id"
+  ilha push "$id"
 }
 
 # A question of Claude's, answered in the island: each is put there and the
@@ -67,7 +70,7 @@ answer_questions() {
     question=$(jq -c --argjson i "$i" --arg detail "$where" \
       '.tool_input.questions[$i] | {header, question, detail: $detail, options: [.options[] | {label, description}]}' <<<"$input")
     # exec: the question goes with this hook, should it be killed.
-    reply=$(exec "$ilha" ask "$id" "$question") || return 1
+    reply=$(exec ilha ask "$id" "$question") || return 1
     answers=$(jq -c --arg q "$(jq -r --argjson i "$i" '.tool_input.questions[$i].question' <<<"$input")" \
       --arg a "$reply" '. + {($q): $a}' <<<"$answers")
   done
@@ -85,7 +88,7 @@ Notification | PreToolUse)
   : >"$waiting"
   show "$(t 'Claude needs you' 'Claude precisa de você')" $'\U000F009E' "#ff9f0a" \
     '{"splash": 8, "urgent": true, "timeout": 900}'
-  if [[ $event == PreToolUse && $(field .tool_name) == AskUserQuestion ]] && answer_questions; then
+  if [[ $event == PreToolUse && $tool == AskUserQuestion ]] && answer_questions; then
     clear_waiting
   fi
   ;;

@@ -119,6 +119,13 @@ private:
         qint64 order = 0; // when it last asked to be seen, for ties
         qint64 stated = 0; // when its last status arrived, in ms since the epoch
         int clears = 0; // how many times it asked to empty its panel's field
+        // How many lines of its were taken in the current second, and the
+        // last of those past the limit, for a moment later (a plugin stuck in
+        // a loop can't keep the island busy with it).
+        qint64 window = 0;
+        int taken = 0;
+        QByteArray held;
+        int lines = 0; // all of them, taken or not
     };
 
     struct Ask {
@@ -127,6 +134,7 @@ private:
         QStringList labels;
     };
     void ask(QLocalSocket *client, const QString &id, const QByteArray &json);
+    void releaseHeld();
 
     void scan();
     void start(Plugin &plugin);
@@ -154,5 +162,6 @@ private:
     // charger coming out), while the tile keeps its own.
     QVariantMap m_splashLook;
     QTimer m_splashTimer;
+    QTimer m_heldTimer;
     std::function<QByteArray(const QByteArray &)> m_commands;
 };

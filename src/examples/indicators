@@ -5,9 +5,11 @@
 # recording, or else to turn off the night light. Stay awake has a switch of
 # its own (the stay-awake example).
 #
-# Reminders are files, watched, so they show at once. Night
-# light, recording and passwordless have no event to wait on (Omarchy's bar
-# hears of them over its own IPC), so those are checked every few seconds.
+# Reminders are files, watched, so they show at once. Night light and
+# recording have no event to wait on (Omarchy's bar hears of them over its own
+# IPC), so those are checked every few seconds; passwordless sudo and login,
+# and the count of reminders, which cost more to ask, every half minute or when
+# a watched folder changes.
 command -v inotifywait >/dev/null || { echo "indicators: inotifywait isn't installed" >&2; exit 1; }
 command -v jq >/dev/null || { echo "indicators: jq isn't installed" >&2; exit 1; }
 

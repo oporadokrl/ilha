@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -101,6 +103,24 @@ QImage decodeImageData(const QVariant &value) {
     const QImage image(reinterpret_cast<const uchar *>(bytes.constData()), width, height, stride,
                        alpha ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
     return image.copy();
+}
+
+// A picture file, read now: its sender may delete it (a browser's icon in a
+// temporary folder) before the island gets to show it. Only an ordinary file
+// of a sane size, never one a read could block on.
+QImage readImageFile(const QString &url) {
+    const QString path = QUrl(url).toLocalFile();
+    const QFileInfo info(path);
+    if (path.isEmpty() || !info.isFile() || info.size() > (8 << 20))
+        return {};
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize size = reader.size();
+    if (!size.isValid() || size.width() > 4096 || size.height() > 4096)
+        return {};
+    if (size.width() > 256 || size.height() > 256)
+        reader.setScaledSize(size.scaled(256, 256, Qt::KeepAspectRatio));
+    return reader.read();
 }
 
 QString glyphHint(const QVariant &value) {
@@ -263,23 +283,19 @@ uint Notifications::notify(const QString &appName, uint replacesId, const QStrin
             break;
         }
     }
-    {
-        QMutexLocker locker(&m_images->lock);
-        if (!pixels.isNull())
-            m_images->images.insert(entry.id, pixels);
-        else
-            m_images->images.remove(entry.id);
-    }
-    if (!pixels.isNull()) {
-        // The time makes a replaced picture load again.
-        entry.icon = QString("image://ilha/data/%1?%2").arg(entry.id).arg(entry.time);
-    } else {
+    if (pixels.isNull()) {
         for (const QString &candidate : {hints.value("image-path").toString(), hints.value("image_path").toString(),
                                          appIcon, entry.desktopEntry}) {
             if (candidate.isEmpty())
                 continue;
             if (candidate.startsWith('/') || candidate.startsWith("file:") || candidate.startsWith("image://icon/")) {
                 entry.icon = localImage(candidate);
+                // Read now if it can be; else it is named, to be loaded later.
+                if (!entry.icon.isEmpty()) {
+                    pixels = readImageFile(entry.icon);
+                    if (!pixels.isNull())
+                        break;
+                }
             } else if (plainName(candidate) && QIcon::hasThemeIcon(candidate)) {
                 entry.icon = "image://ilha/theme/" + candidate;
             }
@@ -287,6 +303,16 @@ uint Notifications::notify(const QString &appName, uint replacesId, const QStrin
                 break;
         }
     }
+    {
+        QMutexLocker locker(&m_images->lock);
+        if (!pixels.isNull())
+            m_images->images.insert(entry.id, pixels);
+        else
+            m_images->images.remove(entry.id);
+    }
+    // The time makes a replaced picture load again.
+    if (!pixels.isNull())
+        entry.icon = QString("image://ilha/data/%1?%2").arg(entry.id).arg(entry.time);
 
     // The sender's own actions, in pairs; "default" is the click.
     for (int i = 0; i + 1 < actions.size() && entry.actionKeys.size() < maxActions; i += 2) {

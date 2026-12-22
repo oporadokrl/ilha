@@ -43,6 +43,9 @@ ApplicationWindow {
     // anything else but the voice, to choose by a click.
     readonly property var asking: Backend.asking
     readonly property bool questioning: asking.id !== undefined
+    // Pinned open, a question comes over it and goes: the island closes rather
+    // than opening again when it is answered.
+    onQuestioningChanged: if (questioning) { pinned = false; hoverOpen = false }
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
     property bool byKeyboard: false
@@ -383,24 +386,24 @@ ApplicationWindow {
 
     Shortcut { enabled: !win.typing; sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { enabled: !win.typing; sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { enabled: !win.typing; sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
-    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "Down"; onActivated: win.select(win.step(1)) }
-    Shortcut { enabled: !win.typing && !win.minimalView; sequence: "Up"; onActivated: win.select(win.step(-1)) }
+    Shortcut { enabled: !win.typing && !win.questioning; sequence: "Space"; onActivated: win.pinned ? win.collapse() : win.expand() }
+    Shortcut { enabled: !win.typing && !win.minimalView && !win.questioning; sequence: "Down"; onActivated: win.select(win.step(1)) }
+    Shortcut { enabled: !win.typing && !win.minimalView && !win.questioning; sequence: "Up"; onActivated: win.select(win.step(-1)) }
     Shortcut {
-        enabled: !win.typing && !win.minimalView
+        enabled: !win.typing && !win.minimalView && !win.questioning
         sequence: "Right"
         onActivated: win.panelItem !== null ? win.monthOffset += (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 0 : 1)
             : win.select(win.rightToLeft ? -1 : 1)
     }
     Shortcut {
-        enabled: !win.typing && !win.minimalView
+        enabled: !win.typing && !win.minimalView && !win.questioning
         sequence: "Left"
         onActivated: win.panelItem !== null ? win.monthOffset -= (win.rightToLeft ? -1 : 1)
             : win.chosenPlayer !== null ? win.pressEnd(win.rightToLeft ? 1 : 0)
             : win.select(win.rightToLeft ? 1 : -1)
     }
-    Shortcut { enabled: !win.typing; sequences: ["Return", "Enter"]; onActivated: win.minimalView ? Settings.showAgain() : win.activateSelected() }
+    Shortcut { enabled: !win.typing && !win.questioning; sequences: ["Return", "Enter"]; onActivated: win.minimalView ? Settings.showAgain() : win.activateSelected() }
     Shortcut {
         enabled: !win.typing && !win.minimalView
         sequences: ["Delete", "Backspace"]

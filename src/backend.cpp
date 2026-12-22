@@ -48,6 +48,9 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
     m_rescan.setSingleShot(true);
     m_rescan.setInterval(150);
     m_splashTimer.setSingleShot(true);
+    m_heldTimer.setSingleShot(true);
+    m_heldTimer.setInterval(400);
+    connect(&m_heldTimer, &QTimer::timeout, this, &Backend::releaseHeld);
     connect(&m_splashTimer, &QTimer::timeout, this, &Backend::endSplash);
     // What a splash shows follows its plugin, as it changes.
     connect(this, &Backend::itemsChanged, this, [this] {
@@ -63,6 +66,11 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
         while (QLocalSocket *client = m_server.nextPendingConnection()) {
             connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
             connect(client, &QLocalSocket::readyRead, this, [this, client] {
+                // A line that never ends is nobody we want to hear.
+                if (!client->canReadLine() && client->bytesAvailable() > (1 << 20)) {
+                    client->abort();
+                    return;
+                }
                 while (client->canReadLine()) {
                     const QByteArray line = client->readLine().trimmed();
                     if (line == "show") {
@@ -109,7 +117,7 @@ void Backend::ask(QLocalSocket *client, const QString &id, const QByteArray &jso
         if (options.size() == 6)
             break;
     }
-    if (!m_answering || options.isEmpty()) {
+    if (!m_answering || options.isEmpty() || m_asks.size() >= 16) {
         client->write("none\n");
         return;
     }
@@ -320,6 +328,7 @@ void Backend::stop(Plugin &plugin) {
     plugin.timeout = nullptr;
     delete plugin.flash;
     plugin.flash = nullptr;
+    plugin.held = QByteArray();
 }
 
 void Backend::remove(const QString &id) {
@@ -330,17 +339,70 @@ void Backend::remove(const QString &id) {
     m_plugins.erase(it);
 }
 
+// Lines taken from one plugin in a second; past it, only the latest of what
+// arrives is kept, and shown a moment later.
+static constexpr int maxLinesPerSecond = 60;
+// Lines in a second that are not a status but a loop gone wrong.
+static constexpr int maxLinesBeforeStopping = 2000;
+// A line that never ends.
+static constexpr qsizetype maxPartialLine = 4 << 20;
+
 void Backend::readOutput(const QString &id) {
     auto it = m_plugins.find(id);
     if (it == m_plugins.end() || !it->process)
         return;
-    it->buffer += it->process->readAllStandardOutput();
-    qsizetype newline;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (now - it->window >= 1000) {
+        it->window = now;
+        it->taken = 0;
+        it->lines = 0;
+    }
+    const QByteArray chunk = it->process->readAllStandardOutput();
+    it->lines += int(chunk.count('\n'));
+    // Past any use: stopped, and said so, rather than read at the speed it
+    // writes for as long as it runs.
+    if (it->lines > maxLinesBeforeStopping) {
+        stop(*it);
+        it->error = "exited";
+        it->errors = "It wrote more than " + QByteArray::number(maxLinesBeforeStopping) + " lines in a second, and was stopped.";
+        emit itemsChanged();
+        return;
+    }
+    it->buffer += chunk;
+    qsizetype position = 0, newline;
     bool changed = false;
-    while ((newline = it->buffer.indexOf('\n')) >= 0) {
-        const QByteArray line = it->buffer.left(newline);
-        it->buffer.remove(0, newline + 1);
-        apply(*it, line);
+    while ((newline = it->buffer.indexOf('\n', position)) >= 0) {
+        if (it->taken >= maxLinesPerSecond) {
+            // Too many: of all the rest, only the last whole line counts.
+            const qsizetype last = it->buffer.lastIndexOf('\n');
+            const qsizetype start = std::max(position, last > 0 ? it->buffer.lastIndexOf('\n', last - 1) + 1 : 0);
+            it->held = it->buffer.mid(start, last - start);
+            position = last + 1;
+            m_heldTimer.start(int(std::max<qint64>(10, 1000 - (now - it->window) + 5)));
+            break;
+        }
+        // Cut off once, below, not from the front for each line (which made a
+        // chatty plugin cost the island more than it cost itself).
+        apply(*it, it->buffer.mid(position, newline - position));
+        ++it->taken;
+        position = newline + 1;
+        changed = true;
+    }
+    it->buffer.remove(0, position);
+    if (it->buffer.size() > maxPartialLine)
+        it->buffer.clear();
+    if (changed)
+        emit itemsChanged();
+}
+
+void Backend::releaseHeld() {
+    bool changed = false;
+    for (Plugin &plugin : m_plugins) {
+        if (plugin.held.isNull())
+            continue;
+        const QByteArray line = plugin.held;
+        plugin.held = QByteArray();
+        apply(plugin, line);
         changed = true;
     }
     if (changed)

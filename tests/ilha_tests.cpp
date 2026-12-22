@@ -6,6 +6,7 @@
 #include <QDBusServer>
 #include <QDir>
 #include <QJsonArray>
+#include <sys/stat.h>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -665,6 +666,51 @@ esac)sh";
         QTRY_COMPARE(lines(asked), 1);
         QVERIFY(!island.window->property("expanded").toBool());
         qputenv("PATH", path);
+    }
+
+    void aPluginStuckInALoopIsHeldInCheck() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        // Thousands of lines at once, and the last of them is where it stands.
+        plugin(dir.path(), "burst", R"(i=0; while [ $i -lt 1500 ]; do echo '{"text": "n'$i'"}'; i=$((i+1)); done; echo '{"text": "last"}'; sleep 100000)");
+        QTRY_COMPARE_WITH_TIMEOUT(textOf(backend, "burst"), QString("last"), 10000);
+        // One that never stops is stopped, and says so.
+        plugin(dir.path(), "runaway", R"(yes '{"text": "again"}')");
+        auto errorOf = [&](const QString &id) {
+            for (const QVariant &entry : backend.items())
+                if (entry.toMap().value("id").toString() == id)
+                    return entry.toMap().value("error").toString();
+            return QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(errorOf("runaway"), QString("exited"), 10000);
+    }
+
+    void aSocketThatNeverEndsALineIsDropped() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), false);
+        QVERIFY(backend.listen(dir.path() + "/ilha.sock"));
+        QLocalSocket client;
+        client.connectToServer(dir.path() + "/ilha.sock");
+        QVERIFY(client.waitForConnected(1000));
+        const QByteArray chunk(1 << 18, 'x');
+        for (int i = 0; i < 12 && client.state() == QLocalSocket::ConnectedState; ++i) {
+            client.write(chunk);
+            client.waitForBytesWritten(200);
+            QTest::qWait(20);
+        }
+        QTRY_VERIFY(client.state() != QLocalSocket::ConnectedState);
+        // And only so many questions wait at once.
+        QList<QLocalSocket *> asking;
+        for (int i = 0; i < 17; ++i) {
+            auto *socket = new QLocalSocket(&backend);
+            socket->connectToServer(dir.path() + "/ilha.sock");
+            QVERIFY(socket->waitForConnected(1000));
+            socket->write(QByteArray("ask q ") + R"({"question": "Which?", "options": [{"label": "Red"}]})" + "\n");
+            asking << socket;
+        }
+        QTRY_VERIFY(asking.last()->canReadLine());
+        QCOMPARE(asking.last()->readLine().trimmed(), QByteArray("none"));
+        QVERIFY(!asking.first()->canReadLine());
     }
 
     void aQuestionIsAnsweredInTheIsland() {
@@ -1419,6 +1465,31 @@ esac)sh";
         QVERIFY(iconFor("https://example.invalid/tracker.png").isEmpty());
     }
 
+    void aPictureFileIsReadBeforeItsSenderRemovesIt() {
+        QTemporaryDir dir;
+        Notifications notes(dir.path());
+        const QString file = dir.path() + "/icon.png";
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(file));
+        notes.notify("App", 0, "", "Hi", "", {}, {{"image-path", file}}, -1);
+        const QString icon = notes.list().first().toMap().value("icon").toString();
+        QVERIFY2(icon.startsWith("image://ilha/data/"), qPrintable(icon));
+        // A browser deletes its temporary folder soon after: it is still shown.
+        QVERIFY(QFile::remove(file));
+        std::unique_ptr<QQuickImageProvider> provider(notes.createImageProvider());
+        QSize size;
+        const QImage shown = provider->requestImage(icon.mid(13), &size, {});
+        QCOMPARE(size, QSize(8, 8));
+        QCOMPARE(shown.pixelColor(1, 1), QColor(Qt::red));
+
+        // A file that isn't one, such as a pipe nobody writes to, isn't waited on.
+        const QString pipe = dir.path() + "/pipe.png";
+        QCOMPARE(mkfifo(pipe.toLocal8Bit().constData(), 0600), 0);
+        notes.notify("App", 0, "", "Hi", "", {}, {{"image-path", pipe}}, -1);
+        QCOMPARE(notes.list().first().toMap().value("icon").toString(), QUrl::fromLocalFile(pipe).toString());
+    }
+
     void notifyArrivesOverDBusWithItsPixels() {
         // A real D-Bus round trip, straight between two peers: the adaptor
         // answers Notify, and image-data arrives as the bus hands it over.
@@ -1990,10 +2061,11 @@ while read -r line; do echo "$line" >> ')" + heard + "'; done").toUtf8());
         QTRY_COMPARE(window->mask().boundingRect().height(), 4);
 
         // A splash (the charger going in) brings it down, then it goes back.
-        backend.push("battery", R"({"text": "50%", "splash": 1})");
+        // Long enough that a slow machine still sees it come down all the way.
+        backend.push("battery", R"({"text": "50%", "splash": 4})");
         QTRY_VERIFY(!window->property("tucked").toBool());
-        QTRY_COMPARE(island->y(), 0.0);
-        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(island->y(), 0.0, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("tucked").toBool(), 10000);
 
         // The pointer at the top edge brings it down; gone, it goes back up.
         const int middle = window->width() / 2;
