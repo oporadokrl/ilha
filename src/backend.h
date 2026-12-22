@@ -55,6 +55,8 @@ public:
     // Chooses the option of the question shown, which goes back to whoever
     // asked. Below zero, or past the last: "none", to answer elsewhere.
     Q_INVOKABLE void answer(int index);
+    // Answers with these words (what was typed, or the options chosen).
+    Q_INVOKABLE void reply(const QString &text);
     QString pluginDirectory() const { return m_directory; }
 
     // Clicking a plugin: "click" on its stdin.

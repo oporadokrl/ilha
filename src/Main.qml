@@ -45,7 +45,10 @@ ApplicationWindow {
     readonly property bool questioning: asking.id !== undefined
     // Pinned open, a question comes over it and goes: the island closes rather
     // than opening again when it is answered.
-    onQuestioningChanged: if (questioning) { pinned = false; hoverOpen = false }
+    onQuestioningChanged: {
+        if (questioning) { pinned = false; hoverOpen = false }
+        else Surface.setKeyboard(win, pinned || voicing, prompting)
+    }
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
     property bool byKeyboard: false
@@ -57,7 +60,7 @@ ApplicationWindow {
     // under it in place of the ones ahead; "" for none.
     property string monthDay: ""
     // Writing in a panel's field: the keys are its, not the island's.
-    readonly property bool typing: prompting || (activeFocusItem !== null && ["inputField", "notchHex"].includes(activeFocusItem.objectName))
+    readonly property bool typing: prompting || (activeFocusItem !== null && ["inputField", "notchHex", "askOther"].includes(activeFocusItem.objectName))
     // Writing a prompt to the agent in the island (`ilha voice type`).
     readonly property bool prompting: Voice.state === "typing"
     readonly property var panelItem: panelId === "" || banner !== null
@@ -1274,6 +1277,30 @@ ApplicationWindow {
                 Behavior on opacity { NumberAnimation { duration: 220 * win.motion; easing.type: Easing.OutCubic } }
                 implicitHeight: asked.implicitHeight
 
+                // The options ticked, when several may be (their numbers).
+                property var chosen: []
+                readonly property bool multi: win.asking.multi === true
+                readonly property bool canSend: chosen.length > 0 || askOther.text.trim() !== ""
+                function pick(index) {
+                    if (!multi) { Backend.answer(index); return }
+                    const now = chosen.slice()
+                    const at = now.indexOf(index)
+                    if (at >= 0) now.splice(at, 1); else now.push(index)
+                    chosen = now
+                }
+                // What was ticked, and what was written, as one answer.
+                function send() {
+                    if (!canSend) return
+                    const options = win.asking.options ?? []
+                    const parts = chosen.slice().sort((a, b) => a - b).map(i => options[i].label)
+                    if (askOther.text.trim() !== "") parts.push(askOther.text.trim())
+                    Backend.reply(parts.join(", "))
+                }
+                Connections {
+                    target: win
+                    function onAskingChanged() { askView.chosen = []; askOther.text = "" }
+                }
+
                 ColumnLayout {
                     id: asked
                     anchors.left: parent.left
@@ -1331,10 +1358,21 @@ ApplicationWindow {
                             Layout.topMargin: index === 0 ? 4 : 0
                             implicitHeight: choiceText.implicitHeight + 20
                             radius: 10
-                            color: Qt.alpha(win.words, choiceHover.hovered ? 0.18 : 0.08)
+                            readonly property bool ticked: askView.chosen.indexOf(index) >= 0
+                            color: choice.ticked ? Qt.alpha(win.accent, 0.3) : Qt.alpha(win.words, choiceHover.hovered ? 0.18 : 0.08)
                             Behavior on color { ColorAnimation { duration: 120 } }
                             HoverHandler { id: choiceHover }
-                            TapHandler { onTapped: Backend.answer(choice.index) }
+                            TapHandler { onTapped: askView.pick(choice.index) }
+                            Label {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: choice.ticked
+                                text: "✓"
+                                font.pixelSize: 15
+                                font.bold: true
+                                color: win.accent
+                            }
                             ColumnLayout {
                                 id: choiceText
                                 anchors.left: parent.left
@@ -1363,6 +1401,48 @@ ApplicationWindow {
                                     text: choice.modelData.description
                                 }
                             }
+                        }
+                    }
+                    // An answer of one's own: written, and sent with Enter.
+                    TextField {
+                        id: askOther
+                        objectName: "askOther"
+                        Layout.fillWidth: true
+                        visible: win.asking.other === true
+                        placeholderText: qsTr("Something else…")
+                        placeholderTextColor: Qt.alpha(win.words, 0.5)
+                        color: win.words
+                        font.pixelSize: 14
+                        topPadding: 10
+                        bottomPadding: 10
+                        leftPadding: 14
+                        rightPadding: 14
+                        background: Rectangle { radius: 10; color: Qt.alpha(win.words, 0.08) }
+                        // The keyboard only while writing: it is not the island's
+                        // otherwise, and a question coming up mustn't take it.
+                        onActiveFocusChanged: Surface.setKeyboard(win, activeFocus || win.pinned || win.voicing, activeFocus || win.prompting)
+                        Keys.onReturnPressed: askView.send()
+                        Keys.onEnterPressed: askView.send()
+                        Keys.onEscapePressed: focus = false
+                    }
+                    // Several ticked, sent together.
+                    Rectangle {
+                        objectName: "askConfirm"
+                        Layout.fillWidth: true
+                        visible: askView.multi
+                        implicitHeight: 38
+                        radius: 10
+                        opacity: askView.canSend ? 1 : 0.4
+                        color: Qt.alpha(win.accent, confirmHover.hovered && askView.canSend ? 0.55 : 0.4)
+                        HoverHandler { id: confirmHover }
+                        TapHandler { enabled: askView.canSend; onTapped: askView.send() }
+                        Label {
+                            anchors.centerIn: parent
+                            textFormat: Text.PlainText
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            color: win.words
+                            text: qsTr("Confirm")
                         }
                     }
                     Label {

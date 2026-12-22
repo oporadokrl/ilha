@@ -127,6 +127,8 @@ void Backend::ask(QLocalSocket *client, const QString &id, const QByteArray &jso
                                {"detail", given.value("detail").toString().simplified().left(40)},
                                // What is being asked about (a command, a file), as it is: lines kept.
                                {"body", given.value("body").toString().remove('\r').replace('\t', "  ").left(600).trimmed()},
+                               {"multi", given.value("multi").toBool()},
+                               {"other", given.value("other").toBool()},
                                {"options", options}};
     m_asks << pending;
     connect(client, &QLocalSocket::disconnected, this, [this, client] {
@@ -142,13 +144,27 @@ QVariantMap Backend::asking() const {
     return m_asks.isEmpty() ? QVariantMap() : m_asks.first().look;
 }
 
+// The way back: "answer TEXT", or "none" to be answered where it was asked.
 void Backend::answer(int index) {
     if (m_asks.isEmpty())
         return;
     const Ask ask = m_asks.takeFirst();
     if (ask.client) {
-        const QString text = index >= 0 && index < ask.labels.size() ? ask.labels.at(index) : QString("none");
-        ask.client->write(text.toUtf8() + "\n");
+        ask.client->write(index >= 0 && index < ask.labels.size() ? "answer " + ask.labels.at(index).toUtf8() + "\n"
+                                                                   : QByteArray("none\n"));
+        ask.client->flush();
+        ask.client->disconnectFromServer();
+    }
+    emit askingChanged();
+}
+
+void Backend::reply(const QString &text) {
+    const QString words = text.simplified().left(500);
+    if (m_asks.isEmpty() || words.isEmpty())
+        return;
+    const Ask ask = m_asks.takeFirst();
+    if (ask.client) {
+        ask.client->write("answer " + words.toUtf8() + "\n");
         ask.client->flush();
         ask.client->disconnectFromServer();
     }

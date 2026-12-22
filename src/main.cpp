@@ -196,9 +196,9 @@ int main(int argc, char *argv[]) {
                 return 2;
         }
         const QByteArray reply = socket.readLine().trimmed();
-        if (reply.isEmpty() || reply == "none")
+        if (!reply.startsWith("answer "))
             return 1;
-        puts(reply.constData());
+        puts(reply.mid(7).constData());
         return 0;
     }
     if (command == "notify" || command == "dnd" || command == "voice") {

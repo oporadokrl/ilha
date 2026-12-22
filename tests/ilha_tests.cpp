@@ -743,7 +743,7 @@ esac)sh";
         QCOMPARE(island.backend.asking().value("options").toList().size(), 2);
         click("askOption");
         QTRY_VERIFY(first.canReadLine());
-        QCOMPARE(first.readLine().trimmed(), QByteArray("Red"));
+        QCOMPARE(first.readLine().trimmed(), QByteArray("answer Red"));
         QTRY_VERIFY(!island.window->property("questioning").toBool());
 
         // Answering elsewhere says so.
@@ -879,6 +879,67 @@ esac)sh";
         qputenv("XDG_RUNTIME_DIR", runtimeBefore);
     }
 
+    // Several of the options ticked and sent together, or words of one's own.
+    void severalAnswersAndOneOfOnesOwnAreSent() {
+        Island island;
+        QVERIFY(island.open());
+        const QString socket = island.dir.path() + "/ilha.sock";
+        QVERIFY(island.backend.listen(socket));
+        auto ask = [&](QLocalSocket &client, bool multi) {
+            client.connectToServer(socket);
+            QVERIFY(client.waitForConnected(1000));
+            client.write(QByteArray("ask q ") + R"({"question": "Which?", "multi": )" + (multi ? "true" : "false")
+                         + R"(, "other": true, "options": [{"label": "Red"}, {"label": "Blue"}, {"label": "Green"}]})" + "\n");
+            QTRY_VERIFY(island.window->property("questioning").toBool());
+            QTRY_VERIFY(settled(island.window));
+        };
+        auto click = [&](const char *name) {
+            auto *target = island.find(name);
+            QVERIFY(target);
+            QTest::mouseClick(island.window, Qt::LeftButton, {},
+                              target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
+        };
+        auto call = [&](const char *name, int index) {
+            auto *view = island.find("askView");
+            QVERIFY(view);
+            QVERIFY(QMetaObject::invokeMethod(view, name, Q_ARG(QVariant, index)));
+        };
+
+        // Several: ticking sends nothing, and nothing ticked can't be sent.
+        QLocalSocket several;
+        ask(several, true);
+        click("askConfirm");
+        QTest::qWait(200);
+        QVERIFY(!several.canReadLine());
+        call("pick", 0);
+        call("pick", 2);
+        call("pick", 0); // ticked again: off
+        call("pick", 0);
+        click("askConfirm");
+        QTRY_VERIFY(several.canReadLine());
+        QCOMPARE(several.readLine().trimmed(), QByteArray("answer Red, Green"));
+        QTRY_VERIFY(!island.window->property("questioning").toBool());
+
+        // One, with words of one's own that stand for it.
+        QLocalSocket own;
+        ask(own, false);
+        auto *field = island.find("askOther");
+        QVERIFY(field);
+        field->setProperty("text", "Purple, please");
+        QVERIFY(QMetaObject::invokeMethod(island.find("askView"), "send"));
+        QTRY_VERIFY(own.canReadLine());
+        QCOMPARE(own.readLine().trimmed(), QByteArray("answer Purple, please"));
+
+        // Several and some words of one's own, together.
+        QLocalSocket both;
+        ask(both, true);
+        call("pick", 1);
+        island.find("askOther")->setProperty("text", "Teal");
+        QVERIFY(QMetaObject::invokeMethod(island.find("askView"), "send"));
+        QTRY_VERIFY(both.canReadLine());
+        QCOMPARE(both.readLine().trimmed(), QByteArray("answer Blue, Teal"));
+    }
+
     // Claude Code's hook, `ilha ask` and the island, together: the question
     // Claude asks comes back answered, for it to skip its own.
     void claudesQuestionIsAnsweredThroughTheHook() {
@@ -910,22 +971,25 @@ esac)sh";
         hook.start();
         QVERIFY(hook.waitForStarted());
         hook.write(R"({"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "session_id": "s1", "cwd": "/x/proj",
-            "tool_input": {"questions": [{"question": "Which?", "header": "Color", "multiSelect": false,
+            "tool_input": {"questions": [{"question": "Which?", "header": "Color", "multiSelect": true,
               "options": [{"label": "Red", "description": "warm"}, {"label": "Blue", "description": "cool"}]}]}})");
         hook.closeWriteChannel();
         QTRY_VERIFY_WITH_TIMEOUT(island.window->property("questioning").toBool(), 15000);
         QTRY_VERIFY(settled(island.window));
         QCOMPARE(island.backend.asking().value("detail").toString(), QString("proj"));
-        auto *options = island.find("askOption");
-        QVERIFY(options);
-        QTest::mouseClick(island.window, Qt::LeftButton, {},
-                          options->mapToScene(QPointF(options->width() / 2, options->height() / 2)).toPoint());
-        QVERIFY(hook.waitForFinished(15000) || (QTest::qWait(0), hook.waitForFinished(5000)));
+        // Both ticked, and sent together.
+        QVERIFY(island.backend.asking().value("multi").toBool());
+        auto *view = island.find("askView");
+        QVERIFY(view);
+        QVERIFY(QMetaObject::invokeMethod(view, "pick", Q_ARG(QVariant, 0)));
+        QVERIFY(QMetaObject::invokeMethod(view, "pick", Q_ARG(QVariant, 1)));
+        QVERIFY(QMetaObject::invokeMethod(view, "send"));
+        QTRY_COMPARE_WITH_TIMEOUT(hook.state(), QProcess::NotRunning, 15000);
         const QJsonObject out = QJsonDocument::fromJson(hook.readAllStandardOutput()).object()
                                     .value("hookSpecificOutput").toObject();
         QCOMPARE(out.value("permissionDecision").toString(), QString("allow"));
         const QJsonObject input = out.value("updatedInput").toObject();
-        QCOMPARE(input.value("answers").toObject().value("Which?").toString(), QString("Red"));
+        QCOMPARE(input.value("answers").toObject().value("Which?").toString(), QString("Red, Blue"));
         QCOMPARE(input.value("questions").toArray().size(), 1);
         qputenv("XDG_RUNTIME_DIR", runtimeBefore);
     }
