@@ -107,6 +107,11 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 - *Battery in the small island* puts the battery's icon on the other side of the time.
 - *Glass* makes the island frosted glass: see-through, over a blur of what is behind it, with light rims. On Hyprland the island asks for that blur itself while glass is on (`hyprctl eval`, with Omarchy's own frosted glass and a layer rule for the island alone), writes nothing to your config, and reloads Hyprland's config to undo it when glass is turned off or the island quits.
 - *Notch* joins the island to the edge of the screen and paints it black, as a Mac's notch: square against the edge, rounded away from it. It wins over glass, and the accent border doesn't show. *Notch color*, under it, swaps the black for a pastel (pink, peach, yellow, green, blue or lilac) or any color written as #rrggbb, a light one with dark words and the theme's colors darkened to be read on it.
+
+<p align="center">
+  <img src="docs/notch-closed.png" alt="The notch: the closed island black and joined to the top edge of the screen, with the time">
+  <img src="docs/notch-alarm.png" alt="An urgent notice in the notch: the island grown, with a red line on its two sides only">
+</p>
 - *Accent border* draws the island's border, open or closed, in the theme's accent color; an alarm still turns it red.
 - *Hidden* keeps the island out of sight, above the top of the screen, until something changes: the charger going in or out, a switch such as Bluetooth turned on or off, the volume, a notification, or a plugin that asks to be seen or is urgent. Bring the pointer to the top edge, where the island sits, and it comes down; it goes back up a moment after the pointer leaves. *Edge pressure*, beside it, sets how long the pointer has to press on that edge first: none, light (0.2 s), medium (0.5 s), or firm (1 s), so a pointer passing by the top of the screen doesn't bring it; or never, so it comes down only for a change of status or a notification. With never, only the plugins that can show a change of status run (those whose file says `splash`: the battery, Bluetooth, Wi-Fi, the volume, the microphone, the brightness, the timer); the others stop, and their alerts with them. The key binding (`ilha notify toggle`) opens it with a single button, *Show the island again*, which turns Hidden off and puts the edge pressure back as it was.
 - *Position* puts the island at the top of the screen, over the bar, or at its foot, where it grows up from the bottom edge; hidden, it waits below that edge, and the pointer there brings it up.
@@ -193,6 +198,10 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
 ```
 
 The same hook answers Claude Code's questions (its `AskUserQuestion`) through the island: it sends them with `ilha ask`, waits for your click, and gives Claude the answer, so the terminal never asks. A plan to approve (when Claude leaves plan mode) comes up with its text and Approve or Keep planning; what you write in the field goes back to Claude as what to change. Like a question, answering it there skips the terminal's dialog, and *Answer in the terminal* gives it back. A question that allows several answers has its options ticked and a Confirm button; every question has a field for an answer of your own. One with nothing to choose from stays in the terminal; the 600 seconds above is how long the hook may wait.
+
+<p align="center">
+  <img src="docs/plan.png" alt="A plan of Claude Code in the island: its steps in a box, Approve and Keep planning, and a field for what to change" width="420">
+</p>
 
 <p align="center">
   <img src="docs/questions.png" alt="A question of Claude Code in the island: three options, each with its number and a line about it, a field for another answer, and the link to answer in the terminal" width="420">
