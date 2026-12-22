@@ -89,6 +89,19 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
                         } else {
                             client->write("none\n");
                         }
+                    } else if (line.startsWith("answer ")) {
+                        // From a key bound in the compositor: the question on show.
+                        const QByteArray how = line.mid(7).trimmed();
+                        bool number = false;
+                        const int key = how == "terminal" ? 0 : how.toInt(&number);
+                        if (m_asks.isEmpty()) {
+                            client->write("none\n");
+                        } else if (how == "terminal" || (number && key >= 1 && key <= 9)) {
+                            emit answerKey(key);
+                            client->write("ok\n");
+                        } else {
+                            client->write("error: answer takes terminal or a number from 1 to 9\n");
+                        }
                     } else if (m_commands) {
                         client->write(m_commands(line) + "\n");
                     }

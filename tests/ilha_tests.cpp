@@ -879,6 +879,70 @@ esac)sh";
         qputenv("XDG_RUNTIME_DIR", runtimeBefore);
     }
 
+    // The question on show answered by number, or given back, from a key: the
+    // island's own (Shortcuts) and `ilha answer`, which is a line on the socket.
+    void aQuestionIsAnsweredFromTheKeyboard() {
+        Island island;
+        QVERIFY(island.open());
+        const QString socket = island.dir.path() + "/ilha.sock";
+        QVERIFY(island.backend.listen(socket));
+        QLocalSocket control;
+        control.connectToServer(socket);
+        QVERIFY(control.waitForConnected(1000));
+        auto say = [&](const QByteArray &line) {
+            control.write(line + "\n");
+            for (int waited = 0; !control.canReadLine() && waited < 3000; waited += 20)
+                QTest::qWait(20);
+            return control.canReadLine() ? control.readLine().trimmed() : QByteArray("(nothing)");
+        };
+        auto ask = [&](QLocalSocket &client, bool multi) {
+            client.connectToServer(socket);
+            QVERIFY(client.waitForConnected(1000));
+            client.write(QByteArray("ask q ") + R"({"question": "Which?", "multi": )" + (multi ? "true" : "false")
+                         + R"(, "options": [{"label": "Red"}, {"label": "Blue"}]})" + "\n");
+            QTRY_VERIFY(island.window->property("questioning").toBool());
+        };
+        QCOMPARE(say("answer 1"), QByteArray("none")); // nothing on show
+        QLocalSocket first;
+        ask(first, false);
+        QCOMPARE(say("answer 7"), QByteArray("ok")); // no such option: nothing happens
+        QTest::qWait(150);
+        QVERIFY(!first.canReadLine());
+        QCOMPARE(say("answer 2"), QByteArray("ok"));
+        QTRY_VERIFY(first.canReadLine());
+        QCOMPARE(first.readLine().trimmed(), QByteArray("answer Blue"));
+        QLocalSocket second;
+        ask(second, false);
+        QVERIFY(say("answer 0").startsWith("error"));
+        QVERIFY(say("answer x").startsWith("error"));
+        QCOMPARE(say("answer terminal"), QByteArray("ok"));
+        QTRY_VERIFY(second.canReadLine());
+        QCOMPARE(second.readLine().trimmed(), QByteArray("none"));
+        // Several: the number ticks, and Enter sends them.
+        QLocalSocket several;
+        ask(several, true);
+        QCOMPARE(say("answer 1"), QByteArray("ok"));
+        QCOMPARE(say("answer 2"), QByteArray("ok"));
+        QTest::qWait(150);
+        QVERIFY(!several.canReadLine());
+        QVERIFY(QMetaObject::invokeMethod(island.find("askView"), "send"));
+        QTRY_VERIFY(several.canReadLine());
+        QCOMPARE(several.readLine().trimmed(), QByteArray("answer Red, Blue"));
+        // The island's own keys.
+        QLocalSocket keyed;
+        ask(keyed, false);
+        QTRY_VERIFY(settled(island.window));
+        QTest::keyClick(island.window, Qt::Key_1);
+        QTRY_VERIFY(keyed.canReadLine());
+        QCOMPARE(keyed.readLine().trimmed(), QByteArray("answer Red"));
+        QLocalSocket escaped;
+        ask(escaped, false);
+        QTRY_VERIFY(settled(island.window));
+        QTest::keyClick(island.window, Qt::Key_Escape);
+        QTRY_VERIFY(escaped.canReadLine());
+        QCOMPARE(escaped.readLine().trimmed(), QByteArray("none"));
+    }
+
     // A plan to approve: approved, kept in the making, or sent back with words.
     void aPlanIsApprovedInTheIsland() {
         QProcess probe;

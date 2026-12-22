@@ -46,6 +46,9 @@ const char *usage = R"(Usage: ilha [command]
                           Do Not Disturb: banners stay away, except critical ones
   ilha voice <toggle|start|stop|type|cancel>
                           Speak a prompt to the coding agent, or write it (type)
+  ilha answer <1-9|terminal>
+                          Answer the question on show: the numbered option, or give it
+                          back to the terminal (bind it to keys; exit 1: none on show).
   ilha ask <id> <json>    Put a question to the user in the island and print the option
                           chosen ({"question", "header", "options": [{"label"}]}); fails
                           when none is, to be asked elsewhere
@@ -201,13 +204,17 @@ int main(int argc, char *argv[]) {
         puts(reply.mid(7).constData());
         return 0;
     }
-    if (command == "notify" || command == "dnd" || command == "voice") {
+    if (command == "notify" || command == "dnd" || command == "voice" || command == "answer") {
         QCoreApplication core(argc, argv);
         QByteArray line = command.toUtf8();
         for (int i = 2; i < argc; ++i)
             line += " " + QByteArray(argv[i]);
         if (command == "voice" && argc != 3) {
             fputs("usage: ilha voice <toggle|start|stop|type|cancel>\n", stderr);
+            return 1;
+        }
+        if (command == "answer" && argc != 3) {
+            fputs("usage: ilha answer <1-9|terminal>\n", stderr);
             return 1;
         }
         if (command == "notify" && argc != 3) {

@@ -103,6 +103,8 @@ signals:
     void itemsChanged();
     void splashChanged();
     void askingChanged();
+    // A key for the question on show: 0 gives it back, 1 and up the options.
+    void answerKey(int number);
     // A second launch asks the running island to open.
     void showRequested();
 

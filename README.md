@@ -145,6 +145,7 @@ ilha voice type            # write it instead, in a field in the island
 ilha push build '{"icon": "", "text": "Build passed", "timeout": 5}'
 ilha push build            # clear what was pushed
 ilha ask q '{"question": "Deploy?", "options": [{"label": "Yes"}, {"label": "No"}]}'  # ask in the island; prints the choice
+ilha answer 2                  # answer the question on show with its 2nd option (1-9), or `terminal` to give it back
 ```
 
 `ilha push` exits 1 when the island isn't running. Launching `ilha` while it is already running opens the island.
@@ -179,6 +180,18 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
 ```
 
 The same hook answers Claude Code's questions (its `AskUserQuestion`) through the island: it sends them with `ilha ask`, waits for your click, and gives Claude the answer, so the terminal never asks. A plan to approve (when Claude leaves plan mode) comes up with its text and Approve or Keep planning; what you write in the field goes back to Claude as what to change. Like a question, answering it there skips the terminal's dialog, and *Answer in the terminal* gives it back. A question that allows several answers has its options ticked and a Confirm button; every question has a field for an answer of your own. One with nothing to choose from stays in the terminal; the 600 seconds above is how long the hook may wait.
+
+A question on show is answered with the keys 1-9 (the option's number, shown beside it), Enter (sends what was ticked) and Esc (gives it back to the terminal) while the island has the keyboard. It doesn't take it on its own, so what you're typing elsewhere isn't interrupted: to answer from anywhere, bind `ilha answer`. Digits are too common to bind everywhere, so use a submap that you enter only while a question is waiting, for example in `~/.config/hypr/hyprland.conf`:
+
+```
+bind = SUPER, A, submap, ilha
+submap = ilha
+bind = , 1, exec, ilha answer 1 ; hyprctl dispatch submap reset
+bind = , 2, exec, ilha answer 2 ; hyprctl dispatch submap reset
+bind = , Escape, exec, ilha answer terminal ; hyprctl dispatch submap reset
+bind = , catchall, submap, reset
+submap = reset
+```
 
 Other agents can do the same from their own hooks with `ilha push`.
 

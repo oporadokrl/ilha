@@ -414,7 +414,26 @@ ApplicationWindow {
     }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "C"; onActivated: Notifications.dismissAll() }
     Shortcut { enabled: !win.typing; sequence: "D"; onActivated: Notifications.doNotDisturb = !Notifications.doNotDisturb }
-    Shortcut { enabled: !win.typing || win.voicing; sequence: "Escape"; onActivated: win.voicing ? Voice.cancel() : win.back() }
+    Shortcut { enabled: !win.typing || win.voicing; sequence: "Escape"; onActivated: win.voicing ? Voice.cancel() : win.questioning ? Backend.answer(-1) : win.back() }
+    // The question on show: its options by number, Esc giving it back, Enter sending
+    // what was ticked. Only with the island's keyboard (the same keys, from anywhere,
+    // are `ilha answer N`).
+    function askKey(number) {
+        if (!questioning) return
+        if (number === 0) Backend.answer(-1)
+        else if (number <= (asking.options ?? []).length) askView.pick(number - 1)
+    }
+    Connections { target: Backend; function onAnswerKey(number) { win.askKey(number) } }
+    Shortcut { enabled: win.questioning && !win.typing && askView.multi; sequences: ["Return", "Enter"]; onActivated: askView.send() }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "1"; onActivated: win.askKey(1) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "2"; onActivated: win.askKey(2) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "3"; onActivated: win.askKey(3) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "4"; onActivated: win.askKey(4) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "5"; onActivated: win.askKey(5) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "6"; onActivated: win.askKey(6) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "7"; onActivated: win.askKey(7) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "8"; onActivated: win.askKey(8) }
+    Shortcut { enabled: win.questioning && !win.typing; sequence: "9"; onActivated: win.askKey(9) }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "O"; onActivated: Backend.openPluginDirectory() }
     Shortcut { enabled: !win.typing && !win.minimalView; sequence: "R"; onActivated: Backend.reload() }
     Shortcut {
@@ -1373,13 +1392,24 @@ ApplicationWindow {
                                 font.bold: true
                                 color: win.accent
                             }
+                            // The key for it.
+                            Label {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: choice.index < 9
+                                text: choice.index + 1
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: Qt.alpha(win.words, 0.45)
+                            }
                             ColumnLayout {
                                 id: choiceText
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
+                                anchors.leftMargin: 32
+                                anchors.rightMargin: 32
                                 spacing: 1
                                 Label {
                                     Layout.fillWidth: true
