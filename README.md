@@ -96,7 +96,12 @@ While Omarchy's own daemon is running it holds the name. Ilha waits in the bus's
 **The settings**, the gear at the foot of the open island (or <kbd>S</kbd>), come in groups, opened one at a time by their titles, and are kept in `~/.config/ilha/settings.json`:
 
 <p align="center">
-  <img src="docs/settings.png" alt="The settings: battery in the small island, glass, accent border, hidden, icons only, animation time, alert time, voice agent, and position" width="420">
+  <img src="docs/settings.png" alt="The settings, closed into four groups: appearance, position and visibility, animation and alerts, and agent" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/settings-appearance.png" alt="The appearance group open, with the notch on and its background a custom pastel blue, typed as a hex code" width="420">
+  <img src="docs/settings-position.png" alt="The position and visibility group open: position at the top or the foot, the screen (automatic, following the focus, or by name), and hidden" width="420">
 </p>
 
 - *Battery in the small island* puts the battery's icon on the other side of the time.
@@ -188,6 +193,11 @@ Writing it down takes [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on 
 ```
 
 The same hook answers Claude Code's questions (its `AskUserQuestion`) through the island: it sends them with `ilha ask`, waits for your click, and gives Claude the answer, so the terminal never asks. A plan to approve (when Claude leaves plan mode) comes up with its text and Approve or Keep planning; what you write in the field goes back to Claude as what to change. Like a question, answering it there skips the terminal's dialog, and *Answer in the terminal* gives it back. A question that allows several answers has its options ticked and a Confirm button; every question has a field for an answer of your own. One with nothing to choose from stays in the terminal; the 600 seconds above is how long the hook may wait.
+
+<p align="center">
+  <img src="docs/questions.png" alt="A question of Claude Code in the island: three options, each with its number and a line about it, a field for another answer, and the link to answer in the terminal" width="420">
+  <img src="docs/permission.png" alt="A permission of Claude Code in the island: the command about to run in a box, and Allow and Deny" width="420">
+</p>
 
 A question on show is answered with the keys 1-9 (the option's number, shown beside it), Enter (sends what was ticked) and Esc (gives it back to the terminal) while the island has the keyboard. It doesn't take it on its own, so what you're typing elsewhere isn't interrupted: to answer from anywhere, bind `ilha answer`. Digits are too common to bind everywhere, so use a submap that you enter only while a question is waiting, for example in `~/.config/hypr/hyprland.conf`:
 

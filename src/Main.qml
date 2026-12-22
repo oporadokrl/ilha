@@ -2431,7 +2431,7 @@ ApplicationWindow {
                                     objectName: "position"
                                     focusPolicy: Qt.NoFocus
                                     Material.roundedScale: Theme.radius
-                                    implicitWidth: 110
+                                    implicitWidth: 130
                                     font.pixelSize: 12
                                     model: [qsTr("Top"), qsTr("Bottom")]
                                     currentIndex: Settings.bottom ? 1 : 0

@@ -348,6 +348,12 @@ int main(int argc, char *argv[]) {
                 }
             });
         }
+        // OMARCHY_LOOK_GROUP: a group of the settings opened, as a click on it would.
+        if (const QString group = qEnvironmentVariable("OMARCHY_LOOK_GROUP"); !group.isEmpty()) {
+            QTimer::singleShot(800 + keys.size() * 300 + 200, &app, [&engine, group] {
+                engine.rootObjects().constFirst()->setProperty("openGroup", group);
+            });
+        }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
         QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
             if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
