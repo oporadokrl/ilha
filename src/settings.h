@@ -17,6 +17,7 @@ class Settings : public QObject {
     // Black and joined to the edge of the screen, as a Mac's notch.
     Q_PROPERTY(bool notch READ notch WRITE setNotch NOTIFY changed)
     Q_PROPERTY(bool voiceReview READ voiceReview WRITE setVoiceReview NOTIFY changed)
+    Q_PROPERTY(bool answerHere READ answerHere WRITE setAnswerHere NOTIFY changed)
     // The notch's background: empty for black, or a pastel's name.
     Q_PROPERTY(QString notchColor READ notchColor WRITE setNotchColor NOTIFY changed)
     // Hidden: nothing at the top of the screen until something changes (the
@@ -58,7 +59,9 @@ public:
     bool notch() const { return m_notch; }
     void setNotch(bool on);
     bool voiceReview() const { return m_voiceReview; }
+    bool answerHere() const { return m_answerHere; }
     void setVoiceReview(bool on);
+    void setAnswerHere(bool on);
     QString notchColor() const { return m_notchColor; }
     void setNotchColor(const QString &color);
     bool hidden() const { return m_hidden; }
@@ -93,6 +96,7 @@ private:
     bool m_glass = false;
     bool m_notch = false;
     bool m_voiceReview = false;
+    bool m_answerHere = true;
     QString m_notchColor;
     bool m_hidden = false;
     int m_edgePressure = 0;

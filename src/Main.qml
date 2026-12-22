@@ -35,10 +35,14 @@ ApplicationWindow {
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
     readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible || notchColor.popup.visible
-    readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing
+    readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing && !questioning
     // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
     // listens, writes it down and says where it went, over anything else.
     readonly property bool voicing: Voice.active
+    // An agent put a question to the user (`ilha ask`): the options, over
+    // anything else but the voice, to choose by a click.
+    readonly property var asking: Backend.asking
+    readonly property bool questioning: asking.id !== undefined
     property int selected: 0
     // The arrows chose last, not the pointer: a chosen notification opens up.
     property bool byKeyboard: false
@@ -60,7 +64,7 @@ ApplicationWindow {
     // A plugin that asked for the whole island a moment (the charger going
     // in): big, then small again. Opening the island takes over from it.
     readonly property var splash: Backend.splash
-    readonly property bool splashing: splash.id !== undefined && !expanded && !voicing
+    readonly property bool splashing: splash.id !== undefined && !expanded && !voicing && !questioning
     // Icons only, in the settings: the splash as a big icon in a squarer
     // island, inside a ring that fills when it has a meter.
     readonly property bool iconSplashing: splashing && Settings.iconSplash
@@ -70,7 +74,7 @@ ApplicationWindow {
     // volume; a plugin in front a moment, or urgent) or the pointer comes to
     // the top edge where it sits, which brings it down (peek).
     property bool peek: false
-    readonly property bool changing: splashing || voicing
+    readonly property bool changing: splashing || voicing || questioning
         || (featured.id !== undefined && (featured.urgent || featured.fresh || (featured.error || "") !== ""))
     readonly property bool tucked: Settings.hidden && !expanded && !changing && !peek
     // Hidden with the edge pressure at Never: the pointer at the top edge
@@ -603,9 +607,11 @@ ApplicationWindow {
             readonly property real compactHeight: win.notch ? 30 : 26
             readonly property real compactWidth: Math.min(win.width, Math.max(120, compact.implicitWidth + 28))
             readonly property real targetWidth: win.voicing ? 420
+                : win.questioning ? 460
                 : win.expanded ? Math.max(440, compactWidth)
                 : win.iconSplashing ? 140 : win.splashing ? 380 : compactWidth
             readonly property real targetHeight: win.voicing ? Math.max(88, voiceView.implicitHeight + 24)
+                : win.questioning ? Math.min(win.height, askView.implicitHeight + 28)
                 : win.expanded
                 ? Math.min(win.height, (win.minimalView ? minimalContent.implicitHeight : content.implicitHeight) + 20)
                 : win.iconSplashing ? 140 : win.splashing ? 100 : compactHeight
@@ -622,7 +628,7 @@ ApplicationWindow {
             // between a capsule and a rounded panel instead of jumping. Open,
             // it keeps the windows' rounding, but never less than a panel's
             // that grew out of a capsule should have.
-            property real corner: win.expanded ? Math.max(Theme.radius, win.notch ? 24 : 16) : win.iconSplashing ? 40 : win.notch ? 14 : 400
+            property real corner: win.expanded || win.questioning ? Math.max(Theme.radius, win.notch ? 24 : 16) : win.iconSplashing ? 40 : win.notch ? 14 : 400
             // Quick to round off as it opens, so it is never an oval for long;
             // slower to become a capsule again as it closes.
             Behavior on corner { NumberAnimation { duration: (win.expanded ? 220 : 480) * win.motion; easing.type: Easing.OutCubic } }
@@ -681,7 +687,7 @@ ApplicationWindow {
             // A spring, as a phone's island moves: growing, quick and a touch
             // past where it is going before it settles; shrinking back to the
             // capsule, softer and slower, easing out with no bounce.
-            readonly property bool growing: win.expanded || win.splashing || win.voicing
+            readonly property bool growing: win.expanded || win.splashing || win.voicing || win.questioning
             readonly property real springStiffness: growing ? 3.2 : 1.7
             readonly property real springDamping: growing ? 0.27 : 0.32
             // The animation time in the settings stretches the spring's own
@@ -700,7 +706,7 @@ ApplicationWindow {
             // Under the pointer it swells a little; pressed, it gives.
             transformOrigin: win.bottom ? Item.Bottom : Item.Top
             // Joined to the edge it keeps still: swelling, it would leave its ears.
-            scale: win.expanded || win.voicing || win.notch ? 1 : press.pressed ? 0.95 : hover.hovered ? 1.05 : 1
+            scale: win.expanded || win.voicing || win.questioning || win.notch ? 1 : press.pressed ? 0.95 : hover.hovered ? 1.05 : 1
             Behavior on scale {
                 enabled: win.motion > 0
                 SpringAnimation { spring: 4; damping: 0.28; mass: win.motion; epsilon: 0.002 }
@@ -722,7 +728,7 @@ ApplicationWindow {
             }
             TapHandler {
                 id: press
-                enabled: !win.expanded && !win.voicing
+                enabled: !win.expanded && !win.voicing && !win.questioning
                 // A splash, or the status beside the time, that stands for a
                 // window (Claude waiting in a terminal) goes there.
                 onTapped: {
@@ -753,8 +759,8 @@ ApplicationWindow {
                 layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - compact.opacity }
                 anchors.centerIn: parent
                 spacing: 8
-                opacity: win.expanded || win.splashing || win.voicing ? 0 : 1
-                scale: win.expanded || win.splashing ? 0.85 : 1
+                opacity: win.expanded || win.splashing || win.voicing || win.questioning ? 0 : 1
+                scale: win.expanded || win.splashing || win.questioning ? 0.85 : 1
                 visible: opacity > 0
                 // Out: at once, as the island grows. In: a beat after it starts
                 // to shrink, easing in as it settles back into a capsule.
@@ -1248,6 +1254,109 @@ ApplicationWindow {
                         color: Voice.state === "failed" ? win.hues.red : win.words
                         visible: !win.prompting
                         text: Voice.text
+                    }
+                }
+            }
+
+            // A question from an agent: what it asks, and a button for each
+            // answer it offers, or to answer where it was asked.
+            Item {
+                id: askView
+                objectName: "askView"
+                layer.enabled: opacity > 0 && opacity < 1
+                layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: 1 - askView.opacity }
+                anchors.fill: parent
+                opacity: win.questioning && !win.voicing ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 220 * win.motion; easing.type: Easing.OutCubic } }
+                implicitHeight: asked.implicitHeight
+
+                ColumnLayout {
+                    id: asked
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 24
+                    anchors.rightMargin: 24
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: win.accent
+                        text: [win.asking.header, win.asking.detail].filter(part => part).join(" · ")
+                    }
+                    Label {
+                        objectName: "askQuestion"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: win.words
+                        text: win.asking.question ?? ""
+                    }
+                    Repeater {
+                        model: win.asking.options ?? []
+                        delegate: Rectangle {
+                            id: choice
+                            required property var modelData
+                            required property int index
+                            objectName: "askOption"
+                            Layout.fillWidth: true
+                            Layout.topMargin: index === 0 ? 4 : 0
+                            implicitHeight: choiceText.implicitHeight + 20
+                            radius: 10
+                            color: Qt.alpha(win.words, choiceHover.hovered ? 0.18 : 0.08)
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            HoverHandler { id: choiceHover }
+                            TapHandler { onTapped: Backend.answer(choice.index) }
+                            ColumnLayout {
+                                id: choiceText
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 1
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: win.words
+                                    text: choice.modelData.label
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: text !== ""
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: 11
+                                    color: win.words
+                                    opacity: 0.65
+                                    text: choice.modelData.description
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        objectName: "askElsewhere"
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 2
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        color: win.words
+                        opacity: elsewhere.hovered ? 1 : 0.6
+                        text: qsTr("Answer in the terminal")
+                        HoverHandler { id: elsewhere; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: Backend.answer(-1) }
                     }
                 }
             }
@@ -2519,6 +2628,38 @@ ApplicationWindow {
                                     focusPolicy: Qt.NoFocus
                                     checked: Settings.voiceReview
                                     onToggled: { win.pinned = true; Settings.voiceReview = checked }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Answer the agent's questions here")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("When Claude Code asks you to choose, the options come up in the island. The terminal waits for you to choose or to press the link to answer there.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                Switch {
+                                    objectName: "answerHereSwitch"
+                                    focusPolicy: Qt.NoFocus
+                                    checked: Settings.answerHere
+                                    onToggled: { win.pinned = true; Settings.answerHere = checked }
                                 }
                             }
 

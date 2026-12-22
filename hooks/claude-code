@@ -4,7 +4,7 @@
 # question). Copy to ~/.config/ilha/hooks/ and see the README.
 # Reads the hook's JSON on stdin. Silent and always successful, so it never
 # gets in the agent's way, island running or not.
-exec >/dev/null 2>&1
+exec 3>&1 >/dev/null 2>&1
 ilha=$(command -v ilha || echo "$HOME/.local/bin/ilha")
 input=$(cat)
 field() { jq -r "$1 // empty" <<<"$input"; }
@@ -53,6 +53,29 @@ clear_waiting() {
   "$ilha" push "$id"
 }
 
+# A question of Claude's, answered in the island: each is put there and the
+# choice sent back as Claude's answer, so its own prompt is skipped. Fails
+# (nothing printed) for anything else, and the terminal asks as it always did.
+answer_questions() {
+  local count i question reply answers='{}'
+  count=$(jq '.tool_input.questions | length' <<<"$input") || return 1
+  ((count >= 1 && count <= 4)) || return 1
+  # More than one answer to a question, or none to choose from: the terminal's.
+  jq -e '[.tool_input.questions[] | (.multiSelect // false) or ((.options | length) < 1)] | any | not' \
+    <<<"$input" >/dev/null || return 1
+  for ((i = 0; i < count; i++)); do
+    question=$(jq -c --argjson i "$i" --arg detail "$where" \
+      '.tool_input.questions[$i] | {header, question, detail: $detail, options: [.options[] | {label, description}]}' <<<"$input")
+    # exec: the question goes with this hook, should it be killed.
+    reply=$(exec "$ilha" ask "$id" "$question") || return 1
+    answers=$(jq -c --arg q "$(jq -r --argjson i "$i" '.tool_input.questions[$i].question' <<<"$input")" \
+      --arg a "$reply" '. + {($q): $a}' <<<"$answers")
+  done
+  jq -nc --argjson input "$(jq -c .tool_input <<<"$input")" --argjson answers "$answers" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow",
+      updatedInput: ($input + {answers: $answers})}}' >&3
+}
+
 case $event in
 Stop)
   rm -f "$waiting"
@@ -62,6 +85,9 @@ Notification | PreToolUse)
   : >"$waiting"
   show "$(t 'Claude needs you' 'Claude precisa de você')" $'\U000F009E' "#ff9f0a" \
     '{"splash": 8, "urgent": true, "timeout": 900}'
+  if [[ $event == PreToolUse && $(field .tool_name) == AskUserQuestion ]] && answer_questions; then
+    clear_waiting
+  fi
   ;;
 # Answered, or gone: what was waiting goes.
 UserPromptSubmit)

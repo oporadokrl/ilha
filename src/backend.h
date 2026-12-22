@@ -32,6 +32,9 @@ class Backend : public QObject {
     // The plugin that asked for the whole island for a moment ("splash"): the
     // charger going in, say. Empty when none.
     Q_PROPERTY(QVariantMap splash READ splash NOTIFY splashChanged)
+    // A question an agent put to the user (`ilha ask`), the oldest first: its
+    // header, question, detail and options. Empty when none.
+    Q_PROPERTY(QVariantMap asking READ asking NOTIFY askingChanged)
 
 public:
     // An empty directory means ~/.config/ilha/plugins. When the folder doesn't
@@ -45,6 +48,13 @@ public:
     QVariantList items() const;
     QVariantMap featured() const;
     QVariantMap splash() const;
+    QVariantMap asking() const;
+    // Whether questions are taken at all; off, each is sent back at once to
+    // be answered where it was asked.
+    void setAnswering(bool on) { m_answering = on; }
+    // Chooses the option of the question shown, which goes back to whoever
+    // asked. Below zero, or past the last: "none", to answer elsewhere.
+    Q_INVOKABLE void answer(int index);
     QString pluginDirectory() const { return m_directory; }
 
     // Clicking a plugin: "click" on its stdin.
@@ -90,6 +100,7 @@ public:
 signals:
     void itemsChanged();
     void splashChanged();
+    void askingChanged();
     // A second launch asks the running island to open.
     void showRequested();
 
@@ -109,6 +120,13 @@ private:
         qint64 stated = 0; // when its last status arrived, in ms since the epoch
         int clears = 0; // how many times it asked to empty its panel's field
     };
+
+    struct Ask {
+        QPointer<QLocalSocket> client;
+        QVariantMap look;
+        QStringList labels;
+    };
+    void ask(QLocalSocket *client, const QString &id, const QByteArray &json);
 
     void scan();
     void start(Plugin &plugin);
@@ -130,6 +148,8 @@ private:
     QLocalServer m_server;
     qint64 m_counter = 0;
     QString m_splash;
+    QList<Ask> m_asks;
+    bool m_answering = true;
     // What the splash says in place of its plugin's own (an icon for the
     // charger coming out), while the tile keeps its own.
     QVariantMap m_splashLook;

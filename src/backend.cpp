@@ -73,6 +73,14 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
                         const QString id = QString::fromUtf8(space < 0 ? rest : rest.left(space));
                         if (!id.isEmpty())
                             push(id, space < 0 ? QByteArray() : rest.mid(space + 1));
+                    } else if (line.startsWith("ask ")) {
+                        const QByteArray rest = line.mid(4);
+                        const qsizetype space = rest.indexOf(' ');
+                        if (space > 0) {
+                            ask(client, QString::fromUtf8(rest.left(space)), rest.mid(space + 1));
+                        } else {
+                            client->write("none\n");
+                        }
                     } else if (m_commands) {
                         client->write(m_commands(line) + "\n");
                     }
@@ -84,7 +92,66 @@ Backend::Backend(const QString &pluginDirectory, bool seedExamples, QObject *par
     scan();
 }
 
+// A question from an agent: held until the user chooses, the connection open
+// as the way back. A caller that goes away (killed, timed out) takes it down.
+void Backend::ask(QLocalSocket *client, const QString &id, const QByteArray &json) {
+    const QVariantMap given = QJsonDocument::fromJson(json).object().toVariantMap();
+    Ask pending;
+    pending.client = client;
+    QVariantList options;
+    for (const QVariant &entry : given.value("options").toList()) {
+        const QVariantMap option = entry.toMap();
+        const QString label = option.value("label").toString().simplified().left(60);
+        if (label.isEmpty() || label == "none")
+            continue;
+        pending.labels << label;
+        options << QVariantMap{{"label", label}, {"description", option.value("description").toString().simplified().left(120)}};
+        if (options.size() == 6)
+            break;
+    }
+    if (!m_answering || options.isEmpty()) {
+        client->write("none\n");
+        return;
+    }
+    pending.look = QVariantMap{{"id", id},
+                               {"header", given.value("header").toString().simplified().left(30)},
+                               {"question", given.value("question").toString().simplified().left(300)},
+                               {"detail", given.value("detail").toString().simplified().left(40)},
+                               {"options", options}};
+    m_asks << pending;
+    connect(client, &QLocalSocket::disconnected, this, [this, client] {
+        const qsizetype before = m_asks.size();
+        m_asks.removeIf([client](const Ask &a) { return a.client == client || a.client.isNull(); });
+        if (m_asks.size() != before)
+            emit askingChanged();
+    });
+    emit askingChanged();
+}
+
+QVariantMap Backend::asking() const {
+    return m_asks.isEmpty() ? QVariantMap() : m_asks.first().look;
+}
+
+void Backend::answer(int index) {
+    if (m_asks.isEmpty())
+        return;
+    const Ask ask = m_asks.takeFirst();
+    if (ask.client) {
+        const QString text = index >= 0 && index < ask.labels.size() ? ask.labels.at(index) : QString("none");
+        ask.client->write(text.toUtf8() + "\n");
+        ask.client->flush();
+        ask.client->disconnectFromServer();
+    }
+    emit askingChanged();
+}
+
 Backend::~Backend() {
+    // The questions go with the island, and the sockets that asked them are
+    // closed only after this body: no word of it to a list that is gone.
+    for (const Ask &pending : m_asks)
+        if (pending.client)
+            pending.client->disconnect(this);
+    m_asks.clear();
     QList<QPointer<QProcess>> stopping;
     for (Plugin &plugin : m_plugins) {
         stopping << plugin.process;

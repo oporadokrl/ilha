@@ -30,6 +30,7 @@ void Settings::load() {
     m_glass = object.value("glass").toBool(false);
     m_notch = object.value("notch").toBool(false);
     m_voiceReview = object.value("voiceReview").toBool(false);
+    m_answerHere = object.value("answerHere").toBool(true);
     m_notchColor = object.value("notchColor").toString();
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
@@ -55,6 +56,7 @@ bool Settings::save() const {
     object["glass"] = m_glass;
     object["notch"] = m_notch;
     object["voiceReview"] = m_voiceReview;
+    object["answerHere"] = m_answerHere;
     object["notchColor"] = m_notchColor;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
@@ -95,6 +97,15 @@ void Settings::setVoiceReview(bool on) {
     if (on == m_voiceReview)
         return;
     m_voiceReview = on;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setAnswerHere(bool on) {
+    if (on == m_answerHere)
+        return;
+    m_answerHere = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

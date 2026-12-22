@@ -46,6 +46,9 @@ const char *usage = R"(Usage: ilha [command]
                           Do Not Disturb: banners stay away, except critical ones
   ilha voice <toggle|start|stop|type|cancel>
                           Speak a prompt to the coding agent, or write it (type)
+  ilha ask <id> <json>    Put a question to the user in the island and print the option
+                          chosen ({"question", "header", "options": [{"label"}]}); fails
+                          when none is, to be asked elsewhere
   ilha --help             Show this help
   ilha --version          Show the version
 
@@ -171,6 +174,33 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
+    if (command == "ask") {
+        QCoreApplication core(argc, argv);
+        if (argc != 4 || QByteArray(argv[2]).isEmpty() || QByteArray(argv[2]).contains(' ')) {
+            fputs("usage: ilha ask <id> <json>\n", stderr);
+            return 2;
+        }
+        QLocalSocket socket;
+        socket.connectToServer(Backend::defaultSocketPath());
+        if (!socket.waitForConnected(500))
+            return 2;
+        socket.write("ask " + QByteArray(argv[2]) + " " + QByteArray(argv[3]).replace('\n', ' ') + "\n");
+        if (!socket.waitForBytesWritten(1000))
+            return 2;
+        // As long as it takes, but not past whoever asked: if the caller is
+        // gone (it was killed), so is the question.
+        const pid_t caller = getppid();
+        while (!socket.canReadLine() && socket.state() == QLocalSocket::ConnectedState) {
+            socket.waitForReadyRead(500);
+            if (getppid() != caller)
+                return 2;
+        }
+        const QByteArray reply = socket.readLine().trimmed();
+        if (reply.isEmpty() || reply == "none")
+            return 1;
+        puts(reply.constData());
+        return 0;
+    }
     if (command == "notify" || command == "dnd" || command == "voice") {
         QCoreApplication core(argc, argv);
         QByteArray line = command.toUtf8();
@@ -230,7 +260,8 @@ int main(int argc, char *argv[]) {
     // Minimal from the start, the plugins it leaves out never start.
     Backend backend(qEnvironmentVariable("ILHA_PLUGINS"), true, nullptr, settings.minimal());
     QObject::connect(&settings, &Settings::changed, &backend, [&] { backend.setMinimal(settings.minimal()); });
-    if (!looking && !backend.listen(Backend::defaultSocketPath()))
+    // A look listens too when asked (OMARCHY_LOOK_LISTEN), to be shown a question.
+    if ((!looking || qEnvironmentVariableIsSet("OMARCHY_LOOK_LISTEN")) && !backend.listen(Backend::defaultSocketPath()))
         qWarning("ilha: can't listen on %s; `ilha push` won't reach this island",
                  qPrintable(Backend::defaultSocketPath()));
     Surface surface;
@@ -251,7 +282,9 @@ int main(int argc, char *argv[]) {
     Voice voice;
     voice.setAgent(settings.voiceAgent());
     voice.setReview(settings.voiceReview());
+    backend.setAnswering(settings.answerHere());
     QObject::connect(&settings, &Settings::changed, &voice, [&] {
+        backend.setAnswering(settings.answerHere());
         voice.setAgent(settings.voiceAgent());
         voice.setReview(settings.voiceReview());
     });

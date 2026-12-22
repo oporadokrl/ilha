@@ -667,6 +667,123 @@ esac)sh";
         qputenv("PATH", path);
     }
 
+    void aQuestionIsAnsweredInTheIsland() {
+        // Outlives the island, still asking when it closes.
+        QLocalSocket left;
+        Island island;
+        QVERIFY(island.open());
+        const QString socket = island.dir.path() + "/ilha.sock";
+        QVERIFY(island.backend.listen(socket));
+        auto ask = [&](QLocalSocket &client) {
+            client.connectToServer(socket);
+            QVERIFY(client.waitForConnected(1000));
+            client.write(QByteArray("ask q ")
+                         + R"({"header": "Color", "question": "Which?", "options": [{"label": "Red"}, {"label": "Blue", "description": "cool"}]})"
+                         + "\n");
+            QTRY_VERIFY(island.window->property("questioning").toBool());
+            QTRY_VERIFY(settled(island.window));
+        };
+        auto click = [&](const QString &name) {
+            auto *target = island.find(name);
+            QVERIFY(target);
+            QTest::mouseClick(island.window, Qt::LeftButton, {},
+                              target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
+        };
+
+        // A choice goes back to whoever asked, and the question goes.
+        QLocalSocket first;
+        ask(first);
+        QCOMPARE(island.backend.asking().value("question").toString(), QString("Which?"));
+        QCOMPARE(island.backend.asking().value("options").toList().size(), 2);
+        click("askOption");
+        QTRY_VERIFY(first.canReadLine());
+        QCOMPARE(first.readLine().trimmed(), QByteArray("Red"));
+        QTRY_VERIFY(!island.window->property("questioning").toBool());
+
+        // Answering elsewhere says so.
+        QLocalSocket second;
+        ask(second);
+        click("askElsewhere");
+        QTRY_VERIFY(second.canReadLine());
+        QCOMPARE(second.readLine().trimmed(), QByteArray("none"));
+        QTRY_VERIFY(!island.window->property("questioning").toBool());
+
+        // One who goes away takes its question with it.
+        QLocalSocket gone;
+        ask(gone);
+        gone.disconnectFromServer();
+        QTRY_VERIFY(!island.window->property("questioning").toBool());
+
+        // Turned off, or with nothing to choose from, it is sent back at once.
+        QLocalSocket nothing;
+        nothing.connectToServer(socket);
+        QVERIFY(nothing.waitForConnected(1000));
+        nothing.write(QByteArray("ask q ") + R"({"question": "Which?", "options": []})" + "\n");
+        QTRY_VERIFY(nothing.canReadLine());
+        QCOMPARE(nothing.readLine().trimmed(), QByteArray("none"));
+        island.backend.setAnswering(false);
+        QLocalSocket off;
+        off.connectToServer(socket);
+        QVERIFY(off.waitForConnected(1000));
+        off.write(QByteArray("ask q ") + R"({"question": "Which?", "options": [{"label": "Red"}]})" + "\n");
+        QTRY_VERIFY(off.canReadLine());
+        QCOMPARE(off.readLine().trimmed(), QByteArray("none"));
+        QVERIFY(!island.window->property("questioning").toBool());
+        island.backend.setAnswering(true);
+        ask(left);
+    }
+
+    // Claude Code's hook, `ilha ask` and the island, together: the question
+    // Claude asks comes back answered, for it to skip its own.
+    void claudesQuestionIsAnsweredThroughTheHook() {
+        QProcess probe;
+        probe.start("jq", {"--version"});
+        if (!probe.waitForFinished(3000) || probe.exitCode() != 0)
+            QSKIP("jq isn't installed");
+        const QString binary = QCoreApplication::applicationDirPath() + "/ilha";
+        if (!QFileInfo(binary).isExecutable())
+            QSKIP("ilha isn't built beside the tests");
+        QTemporaryDir runtime;
+        QTemporaryDir bin;
+        QVERIFY(QFile::setPermissions(runtime.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QVERIFY(QFile::link(binary, bin.path() + "/ilha"));
+        plugin(bin.path(), "hyprctl", "echo '[]'");
+        const QByteArray runtimeBefore = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        Island island;
+        QVERIFY(island.open());
+        QVERIFY(island.backend.listen(Backend::defaultSocketPath()));
+
+        QProcess hook;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("PATH", bin.path() + ":" + env.value("PATH"));
+        env.insert("XDG_RUNTIME_DIR", runtime.path());
+        env.insert("HOME", runtime.path());
+        hook.setProcessEnvironment(env);
+        hook.setProgram(QString(ILHA_SOURCE_DIR) + "/hooks/claude-code");
+        hook.start();
+        QVERIFY(hook.waitForStarted());
+        hook.write(R"({"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "session_id": "s1", "cwd": "/x/proj",
+            "tool_input": {"questions": [{"question": "Which?", "header": "Color", "multiSelect": false,
+              "options": [{"label": "Red", "description": "warm"}, {"label": "Blue", "description": "cool"}]}]}})");
+        hook.closeWriteChannel();
+        QTRY_VERIFY_WITH_TIMEOUT(island.window->property("questioning").toBool(), 15000);
+        QTRY_VERIFY(settled(island.window));
+        QCOMPARE(island.backend.asking().value("detail").toString(), QString("proj"));
+        auto *options = island.find("askOption");
+        QVERIFY(options);
+        QTest::mouseClick(island.window, Qt::LeftButton, {},
+                          options->mapToScene(QPointF(options->width() / 2, options->height() / 2)).toPoint());
+        QVERIFY(hook.waitForFinished(15000) || (QTest::qWait(0), hook.waitForFinished(5000)));
+        const QJsonObject out = QJsonDocument::fromJson(hook.readAllStandardOutput()).object()
+                                    .value("hookSpecificOutput").toObject();
+        QCOMPARE(out.value("permissionDecision").toString(), QString("allow"));
+        const QJsonObject input = out.value("updatedInput").toObject();
+        QCOMPARE(input.value("answers").toObject().value("Which?").toString(), QString("Red"));
+        QCOMPARE(input.value("questions").toArray().size(), 1);
+        qputenv("XDG_RUNTIME_DIR", runtimeBefore);
+    }
+
     void whatIsSaidCanBeReviewedFirst() {
         QTemporaryDir dir;
         plugin(dir.path(), "transcribe", "echo fix the tests");
