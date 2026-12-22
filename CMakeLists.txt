@@ -55,3 +55,5 @@ install(TARGETS ilha RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/ilha.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/ilha.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ilha)
+# The hook for Claude Code (copy it to ~/.config/ilha/hooks/, see the README).
+install(PROGRAMS hooks/claude-code DESTINATION ${CMAKE_INSTALL_DATADIR}/ilha/hooks)

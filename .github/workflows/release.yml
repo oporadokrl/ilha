@@ -1,0 +1,72 @@
+name: Release
+
+# A tag v* builds ilha on Arch, tests it, and attaches a build that needs no
+# compiling to its release. Run by hand with a tag to attach one to a release
+# already made (the tag must exist).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag whose release gets the build (for example v0.1.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test and attach
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Install git for the checkout
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install the dependencies
+        run: |
+          pacman -S --noconfirm --needed base-devel cmake dbus github-cli \
+            qt6-base qt6-declarative qt6-wayland qt6-svg qt6-multimedia layer-shell-qt \
+            jq inotify-tools curl ttf-dejavu
+
+      - name: Set up a user and a locale like a desktop's
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+          locale-gen
+
+      - name: Build
+        run: su tester -c bin/build
+
+      - name: Test
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+      - name: Install into a folder and pack it
+        # The same layout as a package's: bin/ilha, share/applications, share/icons.
+        run: |
+          version=${TAG#v}
+          name=ilha-$version-x86_64-linux
+          cmake --install build --prefix "$PWD/$name"
+          tar czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "$GITHUB_REPOSITORY"

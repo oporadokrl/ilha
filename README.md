@@ -54,6 +54,13 @@ cmake --install build --prefix ~/.local  # install it, with its launcher entry
 
 The first run creates `~/.config/ilha/plugins/` and puts the example plugins in it.
 
+### Without compiling
+
+- **Arch / AUR**: `packaging/PKGBUILD` builds the tagged release into a package (`cd packaging && makepkg -si`). It needs the same Qt packages as above and lists the rest as optional dependencies.
+- **A build to unpack**: the release workflow (`.github/workflows/release.yml`) builds each tagged release on Arch, runs the tests, and attaches `ilha-<version>-x86_64-linux.tar.gz` (with its `.sha256`) to the release: unpack it, and copy its `bin` and `share` into `~/.local`. It still needs Qt 6 and `layer-shell-qt` installed; it is built against Arch's.
+
+The hook for Claude Code ([below](#when-the-agent-finishes-or-needs-you)) is installed with it, in `share/ilha/hooks/claude-code`, to be copied to `~/.config/ilha/hooks/`.
+
 ### Over the middle of Omarchy's bar
 
 To have the island take the place of the bar's middle and of Omarchy's notifications:

@@ -1,0 +1,33 @@
+# Maintainer: Tiu Yato
+pkgname=ilha
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A dynamic island for Hyprland: status, notifications, calendar, an agent prompt and voice, in a Qt Quick layer-shell surface'
+arch=('x86_64' 'aarch64')
+url='https://github.com/oporadokrl/ilha'
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'qt6-multimedia' 'layer-shell-qt')
+makedepends=('cmake')
+optdepends=('jq: the example plugins, and the hook for Claude Code'
+            'inotify-tools: the example plugins (inotifywait)'
+            'curl: the weather and other example plugins'
+            'brightnessctl: the brightness plugin'
+            'pipewire: speaking to the agent (with wireplumber for wpctl)'
+            'libpulse: speaking to the agent (pactl)'
+            'whisper.cpp: speaking to the agent, turning speech into text')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('7bff65cf24d42d1ad337d4f7dc892e1dafbc0af6f20e82bffc820aeee0cc3d55')
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+# The tests need a display server's worth of Qt and a D-Bus session, and run in
+# the project's CI against Arch's Qt; they are not repeated here.
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
