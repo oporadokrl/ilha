@@ -37,6 +37,8 @@ class Settings : public QObject {
     // At the foot of the screen rather than the top: it grows up from there,
     // and hidden, waits below the bottom edge.
     Q_PROPERTY(bool bottom READ bottom WRITE setBottom NOTIFY changed)
+    // "" the compositor's choice, "focused" the screen in focus, or a screen's name.
+    Q_PROPERTY(QString monitor READ monitor WRITE setMonitor NOTIFY changed)
     // A change of status (the charger, a switch, the volume) as an icon
     // alone, big in a squarer island, inside a ring when it has a meter.
     Q_PROPERTY(bool iconSplash READ iconSplash WRITE setIconSplash NOTIFY changed)
@@ -70,9 +72,12 @@ public:
     void setEdgePressure(int milliseconds);
     bool minimal() const { return m_hidden && m_edgePressure < 0; }
     QString voiceAgent() const { return m_voiceAgent; }
+    QString monitor() const { return m_monitor; }
+    void setMonitor(const QString &name);
     bool bottom() const { return m_bottom; }
     void setBottom(bool on);
     void setVoiceAgent(const QString &agent);
+    static QString validMonitor(const QString &name);
     // Out of the minimal mode: the island in sight again, and the edge
     // pressure as it was before never was chosen.
     Q_INVOKABLE void showAgain();
@@ -102,6 +107,7 @@ private:
     int m_edgePressure = 0;
     int m_edgePressureBefore = 0; // the last one that wasn't never
     QString m_voiceAgent;
+    QString m_monitor;
     bool m_bottom = false;
     bool m_iconSplash = false;
     bool m_accentBorder = false;

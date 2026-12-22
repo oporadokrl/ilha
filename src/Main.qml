@@ -34,7 +34,7 @@ ApplicationWindow {
     property bool hoverOpen: false
     // A list of choices open (in the settings) reaches past the island's
     // edge: the pointer going down to it isn't the pointer leaving.
-    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible || notchColor.popup.visible
+    readonly property bool choosing: alertTime.popup.visible || edgePressure.popup.visible || animationTime.popup.visible || voiceAgent.popup.visible || position.popup.visible || screenChoice.popup.visible || notchColor.popup.visible
     readonly property bool expanded: (pinned || hoverOpen || lingering.running || banner !== null || choosing) && !voicing && !questioning
     // Speaking to the favorite agent (F9, `ilha voice toggle`): the island
     // listens, writes it down and says where it went, over anything else.
@@ -371,8 +371,16 @@ ApplicationWindow {
     // At the top of the screen or its foot, as the settings say.
     readonly property bool bottom: Settings.bottom
     onBottomChanged: Surface.setBottom(win, bottom)
+    // Not to be moved to another screen from under a hand.
+    readonly property bool busy: expanded || questioning || voicing || prompting || pinned
+    onBusyChanged: if (!busy) Surface.applyMonitor(win)
+    readonly property string monitor: Settings.monitor
+    onMonitorChanged: Surface.setMonitor(win, monitor)
+    // Once it has settled on show: made again while it is being mapped, it comes back as it was.
+    onVisibleChanged: if (visible) onShow.restart()
+    Timer { id: onShow; interval: 500; onTriggered: Surface.applyMonitor(win) }
     onNotchChanged: Surface.setFlush(win, notch)
-    Component.onCompleted: { Surface.setBottom(win, bottom); Surface.setFlush(win, notch) }
+    Component.onCompleted: { Surface.setBottom(win, bottom); Surface.setFlush(win, notch); Surface.setMonitor(win, monitor) }
     // Listening, Escape is there to take it back.
     onVoicingChanged: Surface.setKeyboard(win, pinned || voicing, prompting)
 
@@ -2432,6 +2440,58 @@ ApplicationWindow {
                                     Connections {
                                         target: position.popup
                                         function onOpened() { position.popup.forceActiveFocus() }
+                                    }
+                                }
+                            }
+
+                            // On which screen, with more than one.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                spacing: 12
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Screen")
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: qsTr("Which screen the island sits on.")
+                                        opacity: 0.6
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                ComboBox {
+                                    id: screenChoice
+                                    objectName: "screen"
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: Theme.radius
+                                    implicitWidth: 130
+                                    font.pixelSize: 12
+                                    textRole: "text"
+                                    valueRole: "value"
+                                    // The screens now connected, and the one chosen if it isn't.
+                                    model: {
+                                        const list = [{ text: qsTr("Automatic"), value: "" }, { text: qsTr("Follow focus"), value: "focused" }]
+                                        const names = Qt.application.screens.map(screen => screen.name)
+                                        if (Settings.monitor !== "" && Settings.monitor !== "focused" && !names.includes(Settings.monitor))
+                                            names.push(Settings.monitor)
+                                        return list.concat(names.map(name => ({ text: name, value: name })))
+                                    }
+                                    currentIndex: Math.max(0, indexOfValue(Settings.monitor))
+                                    onActivated: index => Settings.monitor = model[index].value
+                                    onPressedChanged: if (pressed) win.pinned = true
+                                    Connections {
+                                        target: screenChoice.popup
+                                        function onOpened() { screenChoice.popup.forceActiveFocus() }
                                     }
                                 }
                             }

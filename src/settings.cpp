@@ -37,6 +37,7 @@ void Settings::load() {
     m_edgePressureBefore = std::clamp(object.value("edgePressureBefore").toInt(0), 0, 3000);
     // An agent's id, as Omarchy names them; anything else is the favorite.
     m_bottom = object.value("position").toString() == "bottom";
+    m_monitor = validMonitor(object.value("monitor").toString());
     m_voiceAgent = object.value("voiceAgent").toString();
     if (!QRegularExpression("^[a-z0-9-]{1,40}$").match(m_voiceAgent).hasMatch())
         m_voiceAgent.clear();
@@ -62,6 +63,7 @@ bool Settings::save() const {
     object["edgePressure"] = m_edgePressure;
     object["edgePressureBefore"] = m_edgePressureBefore;
     object["voiceAgent"] = m_voiceAgent;
+    object["monitor"] = m_monitor;
     object["position"] = m_bottom ? "bottom" : "top";
     object["iconSplash"] = m_iconSplash;
     object["accentBorder"] = m_accentBorder;
@@ -194,6 +196,21 @@ void Settings::showAgain() {
     m_hidden = false;
     if (m_edgePressure < 0)
         m_edgePressure = m_edgePressureBefore;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+// A screen's name as the compositor gives it (DP-1, eDP-1, HDMI-A-2), or "focused".
+QString Settings::validMonitor(const QString &name) {
+    return QRegularExpression("^[A-Za-z0-9._:-]{1,40}$").match(name).hasMatch() ? name : QString();
+}
+
+void Settings::setMonitor(const QString &name) {
+    const QString valid = validMonitor(name);
+    if (valid == m_monitor)
+        return;
+    m_monitor = valid;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();

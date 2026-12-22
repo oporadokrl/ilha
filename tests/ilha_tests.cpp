@@ -879,6 +879,41 @@ esac)sh";
         qputenv("XDG_RUNTIME_DIR", runtimeBefore);
     }
 
+    // Which screen the island sits on: the choice is kept (and only a name that
+    // can be one), and read as the compositor's, the focused one, or a named one.
+    void theScreenIsChosen() {
+        QTemporaryDir dir;
+        {
+            Settings settings(dir.path());
+            QCOMPARE(settings.monitor(), QString());
+            settings.setMonitor("DP-2");
+            QCOMPARE(settings.monitor(), QString("DP-2"));
+            settings.setMonitor("../x y; rm");
+            QCOMPARE(settings.monitor(), QString());
+            settings.setMonitor("focused");
+        }
+        QCOMPARE(Settings(dir.path()).monitor(), QString("focused"));
+
+        const QStringList screens{"eDP-1", "DP-2"};
+        QCOMPARE(Surface::pickScreen("", "DP-2", screens), QString());          // the compositor's
+        QCOMPARE(Surface::pickScreen("focused", "DP-2", screens), QString("DP-2"));
+        QCOMPARE(Surface::pickScreen("focused", "", screens), QString());       // none known yet
+        QCOMPARE(Surface::pickScreen("eDP-1", "DP-2", screens), QString("eDP-1"));
+        QCOMPARE(Surface::pickScreen("HDMI-A-1", "DP-2", screens), QString());  // not connected: stays
+        QCOMPARE(Surface::pickScreen("focused", "HDMI-A-1", screens), QString());
+
+        // The setting, as the island shows it.
+        Island island;
+        QVERIFY(island.open());
+        auto *screen = island.find("screen");
+        QVERIFY(screen);
+        QCOMPARE(screen->property("currentIndex").toInt(), 0);
+        island.settings.setMonitor("focused");
+        QTRY_COMPARE(screen->property("currentIndex").toInt(), 1);
+        island.settings.setMonitor("DP-9"); // gone: still shown, to be changed from
+        QTRY_COMPARE(screen->property("currentText").toString(), QString("DP-9"));
+    }
+
     // The question on show answered by number, or given back, from a key: the
     // island's own (Shortcuts) and `ilha answer`, which is a line on the socket.
     void aQuestionIsAnsweredFromTheKeyboard() {

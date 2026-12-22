@@ -32,6 +32,14 @@ public:
     // Against the edge itself, with no margin.
     Q_INVOKABLE void setFlush(QWindow *window, bool on);
 
+    // The screen it sits on: "" leaves it to the compositor, "focused" follows
+    // the screen in focus (when nothing is going on in the island), and a name
+    // (DP-1) keeps it there, if that screen is connected.
+    Q_INVOKABLE void setMonitor(QWindow *window, const QString &monitor);
+    Q_INVOKABLE void applyMonitor(QWindow *window);
+    // Which of `screens` the setting asks for; empty to leave it where it is.
+    static QString pickScreen(const QString &monitor, const QString &focused, const QStringList &screens);
+
     // The part of the window that takes the pointer, in window coordinates.
     Q_INVOKABLE void setInputRegion(QWindow *window, const QRectF &rect);
 
@@ -60,7 +68,12 @@ private:
     QProcess m_layers;
 
 private:
+    QString m_focused;
+    QString m_placed;
+    QProcess m_monitors;
+    static QString s_monitor;
     static bool s_bottom;
     static bool s_flush;
     static void place(LayerShellQt::Window *layer);
+    static void moveTo(QWindow *window, const QString &name);
 };
