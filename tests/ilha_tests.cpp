@@ -985,6 +985,41 @@ esac)sh";
         QCOMPARE(escaped.readLine().trimmed(), QByteArray("none"));
     }
 
+    // Off altogether: from the settings, with a second click, or `ilha off`; the
+    // launcher and D-Bus then get nothing until `ilha on`.
+    void theIslandIsTurnedOff() {
+        Island island;
+        QVERIFY(island.open());
+        auto *button = island.find("turnOffButton");
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(!island.settings.disabled());
+        QVERIFY(button->property("armed").toBool());
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(island.settings.disabled());
+
+        const QString binary = QCoreApplication::applicationDirPath() + "/ilha";
+        if (!QFileInfo(binary).isExecutable())
+            QSKIP("ilha isn't built beside the tests");
+        QTemporaryDir config;
+        QTemporaryDir runtime;
+        QVERIFY(QFile::setPermissions(runtime.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("XDG_CONFIG_HOME", config.path());
+        env.insert("XDG_RUNTIME_DIR", runtime.path());
+        env.insert("QT_QPA_PLATFORM", "offscreen");
+        auto run = [&](const QStringList &arguments) {
+            QProcess process;
+            process.setProcessEnvironment(env);
+            process.start(binary, arguments);
+            return process.waitForFinished(15000) ? process.exitCode() : -1;
+        };
+        QCOMPARE(run({"off"}), 0);
+        QVERIFY(Settings(config.path() + "/ilha").disabled());
+        QCOMPARE(run({}), 0); // started while off: leaves at once
+        QVERIFY(Settings(config.path() + "/ilha").disabled());
+    }
+
     // A plan to approve: approved, kept in the making, or sent back with words.
     void aPlanIsApprovedInTheIsland() {
         QProcess probe;

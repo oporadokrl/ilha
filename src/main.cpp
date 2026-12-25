@@ -37,7 +37,9 @@ namespace {
 
 const char *usage = R"(Usage: ilha [command]
 
-  ilha                    Show the island, or open the running one
+  ilha                    Show the island, or open the running one (nothing while off)
+  ilha <on|off>           Turn the island on (and show it), or off altogether: it
+                          quits and stays out, notifications included, until on
   ilha push <id> [json]   Show a status from outside a plugin; without json, clear it
   ilha notify <act|dismiss|dismiss-all|show|toggle>
                           Click or dismiss the newest notification, dismiss them all,
@@ -163,6 +165,16 @@ int main(int argc, char *argv[]) {
         puts("ilha 0.1.0");
         return 0;
     }
+    if (command == "off") {
+        QCoreApplication core(argc, argv);
+        // The running island writes it down and quits; with none, it is written here.
+        QByteArray reply;
+        if (tell("off", &reply) && reply == "ok")
+            return 0;
+        Settings settings;
+        settings.setDisabled(true);
+        return Settings().disabled() ? 0 : 1;
+    }
     if (command == "push") {
         // No window, so no display needed: scripts and agents call this.
         QCoreApplication core(argc, argv);
@@ -234,7 +246,7 @@ int main(int argc, char *argv[]) {
             puts(reply.constData());
         return reply == "none" ? 1 : 0;
     }
-    if (!command.isEmpty()) {
+    if (!command.isEmpty() && command != "on") {
         fprintf(stderr, "ilha: unknown command \"%s\"\n%s", argv[1], usage);
         return 1;
     }
@@ -262,8 +274,13 @@ int main(int argc, char *argv[]) {
     if (!looking && tell("show"))
         return 0;
 
-    Theme theme;
     Settings settings;
+    // Off: the launcher and the D-Bus activation get nothing until `ilha on`.
+    if (command == "on")
+        settings.setDisabled(false);
+    else if (settings.disabled() && !looking)
+        return 0;
+    Theme theme;
     // Minimal from the start, the plugins it leaves out never start.
     Backend backend(qEnvironmentVariable("ILHA_PLUGINS"), true, nullptr, settings.minimal());
     QObject::connect(&settings, &Settings::changed, &backend, [&] { backend.setMinimal(settings.minimal()); });
@@ -295,6 +312,12 @@ int main(int argc, char *argv[]) {
         voice.setAgent(settings.voiceAgent());
         voice.setReview(settings.voiceReview());
     });
+    // Turned off, from the settings or `ilha off`: it goes, a moment later so
+    // that whoever asked has its answer.
+    QObject::connect(&settings, &Settings::changed, &app, [&] {
+        if (settings.disabled())
+            QTimer::singleShot(200, &app, &QCoreApplication::quit);
+    });
     Qml::expose({&translator, &theme, &backend, &surface, &notifications, &settings, &store, &voice});
     engine.addImageProvider("ilha", notifications.createImageProvider());
     engine.loadFromModule("Ilha", "Main");
@@ -310,7 +333,11 @@ int main(int argc, char *argv[]) {
         QObject::connect(&backend, &Backend::showRequested, window, [window] {
             QMetaObject::invokeMethod(window, "expand");
         });
-        backend.setCommandHandler([&notifications, &voice, window](const QByteArray &line) {
+        backend.setCommandHandler([&notifications, &voice, &settings, window](const QByteArray &line) {
+            if (line == "off") {
+                settings.setDisabled(true);
+                return QByteArray("ok");
+            }
             return answer(notifications, voice, line, window);
         });
     }

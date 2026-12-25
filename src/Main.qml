@@ -2906,6 +2906,39 @@ ApplicationWindow {
                             }
                         }
 
+                        // Off altogether: a second click confirms, as there is no
+                        // switch left to undo it with.
+                        Button {
+                            id: turnOff
+                            objectName: "turnOffButton"
+                            property bool armed: false
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: Theme.radius
+                            font.pixelSize: 13
+                            font.capitalization: Font.MixedCase
+                            text: "\u23FB  " + (armed ? qsTr("Click again to turn it off") : qsTr("Turn off the island"))
+                            onVisibleChanged: armed = false
+                            onClicked: {
+                                win.pinned = true
+                                if (armed) Settings.disabled = true
+                                else armed = true
+                            }
+                            Timer { running: turnOff.armed; interval: 6000; onTriggered: turnOff.armed = false }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: turnOff.armed
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: qsTr("No notifications from it while off. To bring it back, open Ilha in the app launcher or run ilha on.")
+                            opacity: 0.6
+                            font.pixelSize: 12
+                        }
+
                         // The plugin store, under the settings.
                         Button {
                             objectName: "storeButton"

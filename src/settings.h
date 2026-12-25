@@ -17,6 +17,8 @@ class Settings : public QObject {
     // Black and joined to the edge of the screen, as a Mac's notch.
     Q_PROPERTY(bool notch READ notch WRITE setNotch NOTIFY changed)
     Q_PROPERTY(bool voiceReview READ voiceReview WRITE setVoiceReview NOTIFY changed)
+    // Turned off altogether: the island quits, and stays out until `ilha on`.
+    Q_PROPERTY(bool disabled READ disabled WRITE setDisabled NOTIFY changed)
     Q_PROPERTY(bool answerHere READ answerHere WRITE setAnswerHere NOTIFY changed)
     // The notch's background: empty for black, or a pastel's name.
     Q_PROPERTY(QString notchColor READ notchColor WRITE setNotchColor NOTIFY changed)
@@ -62,6 +64,8 @@ public:
     void setNotch(bool on);
     bool voiceReview() const { return m_voiceReview; }
     bool answerHere() const { return m_answerHere; }
+    bool disabled() const { return m_disabled; }
+    void setDisabled(bool on);
     void setVoiceReview(bool on);
     void setAnswerHere(bool on);
     QString notchColor() const { return m_notchColor; }
@@ -102,6 +106,7 @@ private:
     bool m_notch = false;
     bool m_voiceReview = false;
     bool m_answerHere = true;
+    bool m_disabled = false;
     QString m_notchColor;
     bool m_hidden = false;
     int m_edgePressure = 0;

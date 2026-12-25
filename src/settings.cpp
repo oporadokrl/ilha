@@ -31,6 +31,7 @@ void Settings::load() {
     m_notch = object.value("notch").toBool(false);
     m_voiceReview = object.value("voiceReview").toBool(false);
     m_answerHere = object.value("answerHere").toBool(true);
+    m_disabled = object.value("disabled").toBool(false);
     m_notchColor = object.value("notchColor").toString();
     m_hidden = object.value("hidden").toBool(false);
     m_edgePressure = std::clamp(object.value("edgePressure").toInt(0), -1, 3000);
@@ -58,6 +59,7 @@ bool Settings::save() const {
     object["notch"] = m_notch;
     object["voiceReview"] = m_voiceReview;
     object["answerHere"] = m_answerHere;
+    object["disabled"] = m_disabled;
     object["notchColor"] = m_notchColor;
     object["hidden"] = m_hidden;
     object["edgePressure"] = m_edgePressure;
@@ -211,6 +213,15 @@ void Settings::setMonitor(const QString &name) {
     if (valid == m_monitor)
         return;
     m_monitor = valid;
+    if (!save())
+        qWarning("ilha: couldn't save %s", qPrintable(m_path));
+    emit changed();
+}
+
+void Settings::setDisabled(bool on) {
+    if (on == m_disabled)
+        return;
+    m_disabled = on;
     if (!save())
         qWarning("ilha: couldn't save %s", qPrintable(m_path));
     emit changed();
